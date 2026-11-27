@@ -545,7 +545,7 @@ function warnings(r) {
     else if (t < c.min - 1 || t > c.max + 1) out.push(`<div class="msg warn">Raumtemperatur ${name} ${t} °C liegt außerhalb des Zielbereichs ${c.target}. Trotzdem den tatsächlichen Wert notieren.</div>`);
   }
   const h = num(r.humidity);
-  if (h !== null && (h < 0 || h > 100)) out.push(`<div class="msg warn">Luftfeuchte muss zwischen 0 und 100 % liegen.</div>`);
+  if (h !== null && (h < 0 || h > 100)) out.push(`<div class="msg warn">Luftfeuchtigkeit muss zwischen 0 und 100 % liegen.</div>`);
   if (r.condition === 'warm') out.push(`<div class="msg info">Warm selbst erzeugen (Heizung/Heizlüfter oder Auto mit Heizung) auf ca. 30 °C, aber nie darüber. Keine Sauna, heiße Dusche oder Dampf. Tatsächlich gemessene Temperatur notieren.</div>`);
   return out.join('');
 }
@@ -1225,7 +1225,7 @@ window.addEventListener('beforeunload', (e) => {
   if (recoveryRun()) { e.preventDefault(); e.returnValue = ''; }
 });
 
-// Beim Laden: laufende Erholungsphase direkt öffnen
+// Beim Laden: laufende Messphase (nach Zeitpunkt 0) direkt öffnen
 const running = recoveryRun();
 if (running) { view = { name: 'run', id: running.id }; keepAwake(true); }
 render();
