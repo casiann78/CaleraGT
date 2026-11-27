@@ -2,14 +2,15 @@ import Foundation
 
 // Excel-Export: xlsx-Datei mit echten (bearbeitbaren) Diagrammen.
 // Gleicher Aufbau wie in der Web-App (app/index.html) und in analyse/excel_export.py:
-// Blatt „Mittelwerte“ und Blatt „Durchläufe“. Die Datei wird ohne Zusatzbibliothek
-// erzeugt (XML-Teile + unkomprimiertes ZIP).
+// vier Blätter, je Skala (Thermal Sensation, Thermal Comfort) „Mittelwerte“ und „Durchläufe“.
+// Die Datei wird ohne Zusatzbibliothek erzeugt (XML-Teile + unkomprimiertes ZIP).
 
-/// Ruhe als letzte Zeile, damit die Diagramme nur 0–20 Min. verwenden
-private let xlSlots: [String] = ["0", "5", "10", "15", "20", "rest"]
-private let xlYTitle = "Gefühlswert (−3 sehr kalt … +3 sehr heiß)"
+/// Ruhe als letzte Zeile, damit die Diagramme nur 0–30 Min. verwenden
+private let xlSlots: [String] = ["0", "5", "10", "15", "20", "25", "30", "rest"]
+/// Zeitpunkte im Diagramm (ohne Ruhe)
+private let xlN = xlSlots.count - 1
 private let xlXTitle = "Zeit nach dem Sport [min]"
-private let xlNote = "Die Diagramme zeigen 0–20 Min. nach dem Sport. Der Ruhewert steht nur in der Tabelle."
+private let xlNote = "Die Diagramme zeigen 0–\(measureMinutes) Min. nach dem Sport. Der Ruhewert steht nur in der Tabelle."
 
 private enum XlCell {
     case text(String)
@@ -33,6 +34,17 @@ private struct XlColumn {
 private struct XlAnchor {
     let row: Int
     let rel: Int
+}
+
+private struct XlChart {
+    let xml: String
+    let row: Int
+}
+
+private struct XlSheet {
+    let name: String
+    let rows: [[XlCell]]
+    let charts: [XlChart]
 }
 
 private func xlColor(_ c: Condition) -> String {
@@ -114,9 +126,10 @@ private func xlTitleXml(_ text: String, size: Int) -> String {
     return x
 }
 
-/// Liniendiagramm über die Zeilen 2–6 (0 bis 20 Min.)
-private func xlChartXml(title: String, sheetName: String, cats: [String], series: [XlSeries]) -> String {
+/// Liniendiagramm über die Zeilen 2 bis xlN + 1 (0 bis 30 Min.)
+private func xlChartXml(title: String, sheetName: String, cats: [String], series: [XlSeries], kind: ScaleKind) -> String {
     let sheetRef = xlEsc("'" + sheetName + "'!")
+    let last = xlN + 1
     var x = #"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>"#
     x += #"<c:chartSpace xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">"#
     x += "<c:chart>" + xlTitleXml(title, size: 1400)
@@ -127,11 +140,11 @@ private func xlChartXml(title: String, sheetName: String, cats: [String], series
         x += #"<c:tx><c:strRef><c:f>\#(sheetRef)$\#(col)$1</c:f><c:strCache><c:ptCount val="1"/><c:pt idx="0"><c:v>\#(xlEsc(s.name))</c:v></c:pt></c:strCache></c:strRef></c:tx>"#
         x += #"<c:spPr><a:ln w="28575" cap="rnd"><a:solidFill><a:srgbClr val="\#(s.color)"/></a:solidFill><a:round/></a:ln></c:spPr>"#
         x += #"<c:marker><c:symbol val="circle"/><c:size val="7"/><c:spPr><a:solidFill><a:srgbClr val="\#(s.color)"/></a:solidFill><a:ln w="9525"><a:solidFill><a:srgbClr val="\#(s.color)"/></a:solidFill></a:ln></c:spPr></c:marker>"#
-        x += #"<c:cat><c:strRef><c:f>\#(sheetRef)$A$2:$A$6</c:f><c:strCache><c:ptCount val="\#(cats.count)"/>"#
+        x += #"<c:cat><c:strRef><c:f>\#(sheetRef)$A$2:$A$\#(last)</c:f><c:strCache><c:ptCount val="\#(cats.count)"/>"#
         for (ci, c) in cats.enumerated() {
             x += #"<c:pt idx="\#(ci)"><c:v>\#(xlEsc(c))</c:v></c:pt>"#
         }
-        x += #"</c:strCache></c:strRef></c:cat><c:val><c:numRef><c:f>\#(sheetRef)$\#(col)$2:$\#(col)$6</c:f><c:numCache><c:formatCode>General</c:formatCode><c:ptCount val="\#(s.values.count)"/>"#
+        x += #"</c:strCache></c:strRef></c:cat><c:val><c:numRef><c:f>\#(sheetRef)$\#(col)$2:$\#(col)$\#(last)</c:f><c:numCache><c:formatCode>General</c:formatCode><c:ptCount val="\#(s.values.count)"/>"#
         for (vi, value) in s.values.enumerated() {
             if let v = value {
                 x += #"<c:pt idx="\#(vi)"><c:v>\#(xlNumber(v))</c:v></c:pt>"#
@@ -143,8 +156,8 @@ private func xlChartXml(title: String, sheetName: String, cats: [String], series
     x += #"<c:catAx><c:axId val="10"/><c:scaling><c:orientation val="minMax"/></c:scaling><c:delete val="0"/><c:axPos val="b"/>"#
     x += xlTitleXml(xlXTitle, size: 1000)
     x += #"<c:numFmt formatCode="General" sourceLinked="0"/><c:majorTickMark val="none"/><c:minorTickMark val="none"/><c:tickLblPos val="low"/><c:crossAx val="100"/><c:crosses val="autoZero"/><c:auto val="1"/><c:lblAlgn val="ctr"/><c:lblOffset val="100"/><c:noMultiLvlLbl val="0"/></c:catAx>"#
-    x += #"<c:valAx><c:axId val="100"/><c:scaling><c:orientation val="minMax"/><c:max val="3"/><c:min val="-3"/></c:scaling><c:delete val="0"/><c:axPos val="l"/><c:majorGridlines/>"#
-    x += xlTitleXml(xlYTitle, size: 1000)
+    x += #"<c:valAx><c:axId val="100"/><c:scaling><c:orientation val="minMax"/><c:max val="\#(kind.maxValue)"/><c:min val="\#(kind.minValue)"/></c:scaling><c:delete val="0"/><c:axPos val="l"/><c:majorGridlines/>"#
+    x += xlTitleXml(kind.yTitle, size: 1000)
     x += #"<c:numFmt formatCode="General" sourceLinked="0"/><c:majorTickMark val="none"/><c:minorTickMark val="none"/><c:tickLblPos val="nextTo"/><c:crossAx val="10"/><c:crosses val="autoZero"/><c:crossBetween val="between"/><c:majorUnit val="1"/></c:valAx>"#
     x += #"</c:plotArea><c:legend><c:legendPos val="b"/><c:overlay val="0"/></c:legend><c:plotVisOnly val="1"/><c:dispBlanksAs val="gap"/></c:chart></c:chartSpace>"#
     return x
@@ -178,93 +191,140 @@ private func xlWidths(_ header: [String]) -> [Int] {
     header.map { h in max(12, h.count + 3) }
 }
 
-/// Alle Teile der xlsx-Datei als (Pfad, XML); nil, wenn es keine gültigen Durchläufe gibt
-private func xlsxParts(runs: [Run]) -> [(String, String)]? {
+// MARK: - Blätter
+
+/// Blatt „<Skala> Mittelwerte“: Mittelwert, SD und n pro Bedingung, dazu ein Liniendiagramm
+private func xlMeansSheet(kind: ScaleKind, valid: [Condition: [Run]], cats: [String], nText: String) -> XlSheet {
     let conds = Condition.allCases
-    var valid: [Condition: [Run]] = [:]
-    var total = 0
-    for c in conds {
-        let list = validRuns(runs, c).sorted { a, b in (Int(a.runNo) ?? 0) < (Int(b.runNo) ?? 0) }
-        valid[c] = list
-        total += list.count
-    }
-    if total == 0 { return nil }
-
     let labels: [String] = conds.map { c in c.label }
-    let cats: [String] = xlSlots.prefix(5).map { s in xlSlotLabel(s) }
-    var charts: [String] = []
-
-    // Blatt 1: Mittelwerte
-    var header1: [String] = ["Zeitpunkt"]
-    header1 += labels
-    header1 += labels.map { l in l + " SD" }
-    header1 += labels.map { l in l + " n" }
-    var rows1: [[XlCell]] = [header1.map { h in XlCell.text(h) }]
+    var header: [String] = ["Zeitpunkt"]
+    header += labels
+    header += labels.map { l in l + " SD" }
+    header += labels.map { l in l + " n" }
+    var rows: [[XlCell]] = [header.map { h in XlCell.text(h) }]
     var meansByCondition: [Condition: [Double?]] = [:]
     for slot in xlSlots {
         var means: [XlCell] = []
         var sds: [XlCell] = []
         var counts: [XlCell] = []
         for c in conds {
-            let st = stats(valid[c] ?? [], slot: slot)
-            let meanValue: Double? = st.n > 0 ? st.mean : nil
-            let sdValue: Double? = st.n > 1 ? st.sd : nil
-            means.append(xlCellOpt(meanValue))
-            sds.append(xlCellOpt(sdValue))
+            let st = stats(valid[c] ?? [], slot: slot, kind: kind)
+            let avg: Double? = st.n > 0 ? st.mean : nil
+            let spread: Double? = st.n > 1 ? st.sd : nil
+            means.append(xlCellOpt(avg))
+            sds.append(xlCellOpt(spread))
             counts.append(.number(Double(st.n)))
             if slot != "rest" {
-                meansByCondition[c, default: []].append(meanValue)
+                meansByCondition[c, default: []].append(avg)
             }
         }
         var row: [XlCell] = [.text(xlSlotLabel(slot))]
         row += means
         row += sds
         row += counts
-        rows1.append(row)
+        rows.append(row)
     }
-    let nText: String = conds.map { c in "\(c.label) n = \((valid[c] ?? []).count)" }.joined(separator: ", ")
-    rows1.append([])
-    rows1.append([.text("Anzahl gültiger Durchläufe: " + nText)])
-    rows1.append([.text(xlNote)])
+    rows.append([])
+    rows.append([.text(nText)])
+    rows.append([.text(xlNote)])
+    rows.append([.text(sourceText)])
 
-    var series1: [XlSeries] = []
+    var series: [XlSeries] = []
     for (ci, c) in conds.enumerated() {
-        series1.append(XlSeries(col: ci + 1, name: labels[ci], color: xlColor(c), values: meansByCondition[c] ?? []))
+        series.append(XlSeries(col: ci + 1, name: labels[ci], color: xlColor(c), values: meansByCondition[c] ?? []))
     }
-    charts.append(xlChartXml(title: "Gefühltes Warm/Kalt nach dem Sport (Mittelwerte)", sheetName: "Mittelwerte", cats: cats, series: series1))
-    let anchors1: [XlAnchor] = [XlAnchor(row: 11, rel: 1)]
+    let name = "\(kind.short) Mittelwerte"
+    let chart = xlChartXml(title: "\(kind.title): Mittelwerte", sheetName: name, cats: cats, series: series, kind: kind)
+    return XlSheet(name: name, rows: rows, charts: [XlChart(xml: chart, row: rows.count + 1)])
+}
 
-    // Blatt 2: einzelne Durchläufe, ein Diagramm pro Bedingung
+/// Blatt „<Skala> Durchläufe“: eine Spalte pro Durchlauf, ein Diagramm pro Bedingung
+private func xlRunsSheet(kind: ScaleKind, valid: [Condition: [Run]], cats: [String]) -> XlSheet {
+    let conds = Condition.allCases
     var columns: [XlColumn] = []
     for c in conds {
         for r in valid[c] ?? [] {
-            let values: [Double?] = xlSlots.map { slot in
-                if let v = r.ratings[slot]?.value { return Double(v) }
+            let values: [Double?] = xlSlots.map { slot -> Double? in
+                if let v = kind.value(of: r.ratings[slot]) { return Double(v) }
                 return nil
             }
             columns.append(XlColumn(condition: c, name: "\(c.label) Nr. \(r.runNo)", values: values))
         }
     }
-    var header2: [String] = ["Zeitpunkt"]
-    header2 += columns.map { col in col.name }
-    var rows2: [[XlCell]] = [header2.map { h in XlCell.text(h) }]
+    var header: [String] = ["Zeitpunkt"]
+    header += columns.map { col in col.name }
+    var rows: [[XlCell]] = [header.map { h in XlCell.text(h) }]
     for (si, slot) in xlSlots.enumerated() {
         var row: [XlCell] = [.text(xlSlotLabel(slot))]
         row += columns.map { col in xlCellOpt(col.values[si]) }
-        rows2.append(row)
+        rows.append(row)
     }
-    rows2.append([])
-    rows2.append([.text(xlNote)])
+    rows.append([])
+    rows.append([.text(xlNote)])
+    rows.append([.text(sourceText)])
 
-    var anchors2: [XlAnchor] = []
+    let name = "\(kind.short) Durchläufe"
+    var charts: [XlChart] = []
     for c in conds {
         var series: [XlSeries] = []
         for (i, col) in columns.enumerated() where col.condition == c {
-            series.append(XlSeries(col: i + 1, name: col.name, color: xlColor(c), values: Array(col.values.prefix(5))))
+            series.append(XlSeries(col: i + 1, name: col.name, color: xlColor(c), values: Array(col.values.prefix(xlN))))
         }
         if series.isEmpty { continue }
-        charts.append(xlChartXml(title: "\(c.label): einzelne Durchläufe (n = \(series.count))", sheetName: "Durchläufe", cats: cats, series: series))
-        anchors2.append(XlAnchor(row: 10 + anchors2.count * 24, rel: anchors2.count + 1))
+        let title = "\(kind.title): \(c.label), einzelne Durchläufe (n = \(series.count))"
+        let xml = xlChartXml(title: title, sheetName: name, cats: cats, series: series, kind: kind)
+        charts.append(XlChart(xml: xml, row: rows.count + 1 + charts.count * 24))
+    }
+    return XlSheet(name: name, rows: rows, charts: charts)
+}
+
+/// Alle vier Blätter; nil, wenn es keinen gültigen Durchlauf gibt
+private func xlSheets(runs: [Run]) -> [XlSheet]? {
+    var valid: [Condition: [Run]] = [:]
+    var total = 0
+    for c in Condition.allCases {
+        let list = validRuns(runs, c).sorted { a, b in (Int(a.runNo) ?? 0) < (Int(b.runNo) ?? 0) }
+        valid[c] = list
+        total += list.count
+    }
+    if total == 0 { return nil }
+
+    let cats: [String] = xlSlots.prefix(xlN).map { s in xlSlotLabel(s) }
+    let counts: [String] = Condition.allCases.map { c in "\(c.label) n = \((valid[c] ?? []).count)" }
+    let nText = "Anzahl gültiger Durchläufe: " + counts.joined(separator: ", ")
+
+    var sheets: [XlSheet] = []
+    for kind in ScaleKind.allCases {
+        sheets.append(xlMeansSheet(kind: kind, valid: valid, cats: cats, nText: nText))
+        sheets.append(xlRunsSheet(kind: kind, valid: valid, cats: cats))
+    }
+    return sheets
+}
+
+// MARK: - Teile der xlsx-Datei
+
+private func xlParts(sheets: [XlSheet]) -> [(String, String)] {
+    var sheetParts: [(String, String)] = []
+    var chartParts: [(String, String)] = []
+    var chartNo = 0
+    for (si, sh) in sheets.enumerated() {
+        let n = si + 1
+        var anchors: [XlAnchor] = []
+        var rels: [(String, String)] = []
+        for (ci, ch) in sh.charts.enumerated() {
+            chartNo += 1
+            chartParts.append(("xl/charts/chart\(chartNo).xml", ch.xml))
+            anchors.append(XlAnchor(row: ch.row, rel: ci + 1))
+            rels.append(("chart", "../charts/chart\(chartNo).xml"))
+        }
+        let titles: [String] = sh.rows[0].map { cell -> String in
+            if case .text(let t) = cell { return t }
+            return ""
+        }
+        sheetParts.append(("xl/worksheets/sheet\(n).xml", xlSheetXml(sh.rows, widths: xlWidths(titles))))
+        sheetParts.append(("xl/worksheets/_rels/sheet\(n).xml.rels", xlRelsXml([("drawing", "../drawings/drawing\(n).xml")])))
+        sheetParts.append(("xl/drawings/drawing\(n).xml", xlDrawingXml(anchors)))
+        sheetParts.append(("xl/drawings/_rels/drawing\(n).xml.rels", xlRelsXml(rels)))
     }
 
     let main = "application/vnd.openxmlformats-officedocument."
@@ -272,18 +332,21 @@ private func xlsxParts(runs: [Run]) -> [(String, String)]? {
     types += #"<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/>"#
     types += #"<Override PartName="/xl/workbook.xml" ContentType="\#(main)spreadsheetml.sheet.main+xml"/>"#
     types += #"<Override PartName="/xl/styles.xml" ContentType="\#(main)spreadsheetml.styles+xml"/>"#
-    types += #"<Override PartName="/xl/worksheets/sheet1.xml" ContentType="\#(main)spreadsheetml.worksheet+xml"/>"#
-    types += #"<Override PartName="/xl/worksheets/sheet2.xml" ContentType="\#(main)spreadsheetml.worksheet+xml"/>"#
-    types += #"<Override PartName="/xl/drawings/drawing1.xml" ContentType="\#(main)drawing+xml"/>"#
-    types += #"<Override PartName="/xl/drawings/drawing2.xml" ContentType="\#(main)drawing+xml"/>"#
-    for i in 0..<charts.count {
+    for i in 0..<sheets.count {
+        types += #"<Override PartName="/xl/worksheets/sheet\#(i + 1).xml" ContentType="\#(main)spreadsheetml.worksheet+xml"/>"#
+        types += #"<Override PartName="/xl/drawings/drawing\#(i + 1).xml" ContentType="\#(main)drawing+xml"/>"#
+    }
+    for i in 0..<chartParts.count {
         types += #"<Override PartName="/xl/charts/chart\#(i + 1).xml" ContentType="\#(main)drawingml.chart+xml"/>"#
     }
     types += "</Types>"
 
     let ns = "http://schemas.openxmlformats.org/spreadsheetml/2006/main"
-    var workbook = #"<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="\#(ns)" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">"#
-    workbook += #"<sheets><sheet name="Mittelwerte" sheetId="1" r:id="rId1"/><sheet name="Durchläufe" sheetId="2" r:id="rId2"/></sheets></workbook>"#
+    var workbook = #"<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="\#(ns)" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>"#
+    for (i, sh) in sheets.enumerated() {
+        workbook += #"<sheet name="\#(xlEsc(sh.name))" sheetId="\#(i + 1)" r:id="rId\#(i + 1)"/>"#
+    }
+    workbook += "</sheets></workbook>"
 
     var styles = #"<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="\#(ns)">"#
     styles += #"<fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts>"#
@@ -293,28 +356,20 @@ private func xlsxParts(runs: [Run]) -> [(String, String)]? {
     styles += #"<cellXfs count="2"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/></cellXfs>"#
     styles += #"<cellStyles count="1"><cellStyle name="Standard" xfId="0" builtinId="0"/></cellStyles></styleSheet>"#
 
-    var chartRels2: [(String, String)] = []
-    for i in 0..<anchors2.count {
-        chartRels2.append(("chart", "../charts/chart\(i + 2).xml"))
+    var workbookRelItems: [(String, String)] = []
+    for i in 0..<sheets.count {
+        workbookRelItems.append(("worksheet", "worksheets/sheet\(i + 1).xml"))
     }
+    workbookRelItems.append(("styles", "styles.xml"))
 
     var parts: [(String, String)] = []
     parts.append(("[Content_Types].xml", types))
     parts.append(("_rels/.rels", xlRelsXml([("officeDocument", "xl/workbook.xml")])))
     parts.append(("xl/workbook.xml", workbook))
-    parts.append(("xl/_rels/workbook.xml.rels", xlRelsXml([("worksheet", "worksheets/sheet1.xml"), ("worksheet", "worksheets/sheet2.xml"), ("styles", "styles.xml")])))
+    parts.append(("xl/_rels/workbook.xml.rels", xlRelsXml(workbookRelItems)))
     parts.append(("xl/styles.xml", styles))
-    parts.append(("xl/worksheets/sheet1.xml", xlSheetXml(rows1, widths: xlWidths(header1))))
-    parts.append(("xl/worksheets/_rels/sheet1.xml.rels", xlRelsXml([("drawing", "../drawings/drawing1.xml")])))
-    parts.append(("xl/worksheets/sheet2.xml", xlSheetXml(rows2, widths: xlWidths(header2))))
-    parts.append(("xl/worksheets/_rels/sheet2.xml.rels", xlRelsXml([("drawing", "../drawings/drawing2.xml")])))
-    parts.append(("xl/drawings/drawing1.xml", xlDrawingXml(anchors1)))
-    parts.append(("xl/drawings/_rels/drawing1.xml.rels", xlRelsXml([("chart", "../charts/chart1.xml")])))
-    parts.append(("xl/drawings/drawing2.xml", xlDrawingXml(anchors2)))
-    parts.append(("xl/drawings/_rels/drawing2.xml.rels", xlRelsXml(chartRels2)))
-    for (i, xml) in charts.enumerated() {
-        parts.append(("xl/charts/chart\(i + 1).xml", xml))
-    }
+    parts += sheetParts
+    parts += chartParts
     return parts
 }
 
@@ -402,8 +457,8 @@ private func xlZipStore(_ parts: [(String, String)]) -> Data {
     return Data(out)
 }
 
-/// Excel-Datei mit Tabellen und Diagrammen; nil, wenn es keine gültigen Durchläufe gibt
+/// Excel-Datei mit Tabellen und Diagrammen; nil, wenn es keinen gültigen Durchlauf gibt
 func buildXlsx(runs: [Run]) -> Data? {
-    guard let parts = xlsxParts(runs: runs) else { return nil }
-    return xlZipStore(parts)
+    guard let sheets = xlSheets(runs: runs) else { return nil }
+    return xlZipStore(xlParts(sheets: sheets))
 }

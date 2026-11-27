@@ -30,18 +30,19 @@ func standardDeviation(_ values: [Double]) -> Double {
     return (squares.reduce(0, +) / Double(values.count - 1)).squareRoot()
 }
 
-/// Kennwerte für einen Zeitpunkt ("rest" oder Minute)
-func stats(_ runs: [Run], slot: String) -> (mean: Double, sd: Double, n: Int) {
-    let values = runs.compactMap { $0.ratings[slot]?.value }.map { Double($0) }
+/// Kennwerte einer Skala für einen Zeitpunkt ("rest" oder Minute)
+func stats(_ runs: [Run], slot: String, kind: ScaleKind) -> (mean: Double, sd: Double, n: Int) {
+    let ints: [Int] = runs.compactMap { run in kind.value(of: run.ratings[slot]) }
+    let values: [Double] = ints.map { Double($0) }
     return (meanValue(values), standardDeviation(values), values.count)
 }
 
-func meanPoints(_ runs: [Run]) -> [MeanPoint] {
+func meanPoints(_ runs: [Run], kind: ScaleKind) -> [MeanPoint] {
     var points: [MeanPoint] = []
     for c in Condition.allCases {
         let valid = validRuns(runs, c)
         for s in ratingSlots {
-            let st = stats(valid, slot: String(s))
+            let st = stats(valid, slot: String(s), kind: kind)
             if st.n > 0 {
                 points.append(MeanPoint(condition: c, minute: s, mean: st.mean, sd: st.sd, n: st.n))
             }
@@ -55,21 +56,26 @@ func meanPoints(_ runs: [Run]) -> [MeanPoint] {
 /// Mittelwert (Linie) ± Standardabweichung (senkrechte Striche) pro Bedingung
 struct MeanChart: View {
     let points: [MeanPoint]
+    let kind: ScaleKind
     var height: CGFloat = 280
+
+    private var yTicks: [Double] {
+        Array(kind.minValue...kind.maxValue).map { Double($0) }
+    }
 
     var body: some View {
         Chart {
             ForEach(points) { p in
                 RuleMark(x: .value("Minute", p.minute),
-                         yStart: .value("Untergrenze", max(-3, p.mean - p.sd)),
-                         yEnd: .value("Obergrenze", min(3, p.mean + p.sd)))
+                         yStart: .value("Untergrenze", max(Double(kind.minValue), p.mean - p.sd)),
+                         yEnd: .value("Obergrenze", min(Double(kind.maxValue), p.mean + p.sd)))
                     .foregroundStyle(by: .value("Bedingung", p.condition.label))
                     .lineStyle(StrokeStyle(lineWidth: 6, lineCap: .round))
                     .opacity(0.25)
-                LineMark(x: .value("Minute", p.minute), y: .value("Gefühl", p.mean))
+                LineMark(x: .value("Minute", p.minute), y: .value(kind.short, p.mean))
                     .foregroundStyle(by: .value("Bedingung", p.condition.label))
                     .lineStyle(StrokeStyle(lineWidth: 3))
-                PointMark(x: .value("Minute", p.minute), y: .value("Gefühl", p.mean))
+                PointMark(x: .value("Minute", p.minute), y: .value(kind.short, p.mean))
                     .foregroundStyle(by: .value("Bedingung", p.condition.label))
                     .symbolSize(70)
             }
@@ -79,24 +85,26 @@ struct MeanChart: View {
             Condition.angenehm.label: Condition.angenehm.color,
             Condition.warm.label: Condition.warm.color,
         ])
-        .chartXScale(domain: -1...21)
-        .chartYScale(domain: -3...3)
+        .chartXScale(domain: (-1)...(measureMinutes + 1))
+        // Die y-Werte sind Double, deshalb auch Bereich und Markierungen als Double
+        .chartYScale(domain: Double(kind.minValue)...Double(kind.maxValue))
         .chartXAxis {
-            AxisMarks(values: [0, 5, 10, 15, 20])
+            AxisMarks(values: ratingSlots)
         }
         .chartYAxis {
-            AxisMarks(values: [-3, -2, -1, 0, 1, 2, 3])
+            AxisMarks(values: yTicks)
         }
         .chartXAxisLabel("Minuten nach Zeitpunkt 0")
-        .chartYAxisLabel("Gefühl")
+        .chartYAxisLabel(kind.short)
         .chartLegend(position: .bottom)
         .frame(height: height)
     }
 }
 
-/// Diagramm mit Überschrift und n, für die Bilddatei
+/// Diagramm mit Überschrift, n und Quelle, für die Bilddatei
 struct MeanChartPoster: View {
     let runs: [Run]
+    let kind: ScaleKind
 
     private var nText: String {
         Condition.allCases
@@ -106,14 +114,17 @@ struct MeanChartPoster: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("Gefühltes Warm/Kalt nach dem Sport")
+            Text("\(kind.title) nach dem Sport")
                 .font(.title2.bold())
             Text("Mittelwert ± Standardabweichung · \(nText)")
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
-            MeanChart(points: meanPoints(runs), height: 380)
-            Text("Gefühlswert: −3 sehr kalt … +3 sehr heiß. Nur abgeschlossene Durchläufe ohne Ausreißer.")
+            MeanChart(points: meanPoints(runs, kind: kind), kind: kind, height: 380)
+            Text("\(kind.yTitle). Nur abgeschlossene Durchläufe ohne Ausreißer.")
                 .font(.caption)
+                .foregroundStyle(.secondary)
+            Text(sourceText)
+                .font(.caption2)
                 .foregroundStyle(.secondary)
         }
     }
@@ -124,7 +135,9 @@ struct MeanChartPoster: View {
 struct AnalysisView: View {
     @EnvironmentObject var store: Store
     @Environment(\.dismiss) private var dismiss
+    @State private var kind: ScaleKind = .sensation
     @State private var shareItems: ShareItems?
+    @State private var noXlsx = false
 
     private var excluded: [Run] {
         store.runs.filter { $0.aborted || ($0.finished && $0.outlier) }
@@ -134,33 +147,53 @@ struct AnalysisView: View {
         NavigationStack {
             ScrollView {
                 VStack(spacing: 16) {
-                    let points = meanPoints(store.runs)
+                    Picker("Skala", selection: $kind) {
+                        ForEach(ScaleKind.allCases) { k in
+                            Text(k.title).tag(k)
+                        }
+                    }
+                    .pickerStyle(.segmented)
+
+                    let points = meanPoints(store.runs, kind: kind)
                     if points.isEmpty {
                         BannerView(icon: "chart.xyaxis.line",
                                    text: "Noch keine abgeschlossenen Durchläufe. Das Diagramm erscheint, sobald der erste Durchlauf fertig ist.",
                                    color: Color.blue)
                     } else {
                         VStack(alignment: .leading, spacing: 12) {
-                            Text("Gefühlsverlauf nach dem Sport").font(.headline)
+                            Text("\(kind.title) nach dem Sport").font(.headline)
                             Text("Mittelwert ± Standardabweichung").font(.caption).foregroundStyle(.secondary)
-                            MeanChart(points: points)
+                            MeanChart(points: points, kind: kind)
                             Button {
                                 shareChart()
                             } label: {
                                 Label("Diagramm als Bild teilen", systemImage: "square.and.arrow.up")
                             }
                             .buttonStyle(.bordered)
-                            Button {
-                                shareItems = store.exportXlsxFile()
-                            } label: {
-                                Label("Excel-Datei mit Diagrammen teilen", systemImage: "tablecells")
-                            }
-                            .buttonStyle(.bordered)
                         }
                         .card()
                     }
 
-                    SummaryTable(runs: store.runs)
+                    VStack(alignment: .leading, spacing: 8) {
+                        Button {
+                            shareItems = store.exportXlsxFile()
+                            noXlsx = shareItems == nil
+                        } label: {
+                            Label("Excel-Datei mit Diagrammen teilen", systemImage: "tablecells")
+                        }
+                        .buttonStyle(.bordered)
+                        if noXlsx {
+                            Text("Noch keine Excel-Datei möglich: Es gibt keinen abgeschlossenen Durchlauf.")
+                                .font(.footnote)
+                                .foregroundStyle(Color.orange)
+                        }
+                        Text("Die Excel-Datei enthält beide Skalen (Sensation und Comfort) mit bearbeitbaren Diagrammen.")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                    .card()
+
+                    SummaryTable(runs: store.runs, kind: kind)
 
                     if !excluded.isEmpty {
                         VStack(alignment: .leading, spacing: 8) {
@@ -173,6 +206,11 @@ struct AnalysisView: View {
                         }
                         .card()
                     }
+
+                    Text(sourceText)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .multilineTextAlignment(.center)
                 }
                 .padding()
             }
@@ -192,9 +230,10 @@ struct AnalysisView: View {
 
     private func shareChart() {
         let runs = store.runs
+        let selected = kind
         Task { @MainActor in
-            let name = "gefuehlsverlauf_alle_bedingungen_\(Fmt.day.string(from: Date())).png"
-            if let url = renderPNG(MeanChartPoster(runs: runs), width: 1000, filename: name) {
+            let name = "\(selected.rawValue)_alle_bedingungen_\(Fmt.day.string(from: Date())).png"
+            if let url = renderPNG(MeanChartPoster(runs: runs, kind: selected), width: 1000, filename: name) {
                 shareItems = ShareItems(urls: [url])
             }
         }
@@ -204,11 +243,12 @@ struct AnalysisView: View {
 /// Tabelle: Mittelwert ± SD pro Bedingung und Zeitpunkt, mit n
 struct SummaryTable: View {
     let runs: [Run]
-    private static let slots = ["rest", "0", "5", "10", "15", "20"]
+    let kind: ScaleKind
+    private static let slots: [String] = ["rest"] + ratingSlots.map { String($0) }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text("Mittelwerte").font(.headline)
+            Text("Mittelwerte: \(kind.title)").font(.headline)
             HStack {
                 Text("").frame(width: 62, alignment: .leading)
                 ForEach(Condition.allCases) { c in
@@ -240,8 +280,9 @@ struct SummaryTable: View {
     }
 
     private func cellText(_ c: Condition, _ slot: String) -> String {
-        let st = stats(validRuns(runs, c), slot: slot)
+        let st = stats(validRuns(runs, c), slot: slot, kind: kind)
         guard st.n > 0 else { return "–" }
-        return String(format: "%+.1f ± %.1f", st.mean, st.sd)
+        let format = kind == .sensation ? "%+.1f ± %.1f" : "%.1f ± %.1f"
+        return String(format: format, st.mean, st.sd)
     }
 }

@@ -270,16 +270,16 @@ struct RunRow: View {
     }
 }
 
-/// Sechs kleine Balken: Ruhe, 0, 5, 10, 15, 20 Min. in der Farbe des Gefühls
+/// Acht kleine Balken: Ruhe, 0, 5 … 30 Min. in der Farbe der Thermal Sensation
 struct MiniFeelingStrip: View {
     let run: Run
 
     var body: some View {
-        HStack(spacing: 3) {
+        HStack(spacing: 2) {
             ForEach(["rest"] + ratingSlots.map { String($0) }, id: \.self) { key in
                 RoundedRectangle(cornerRadius: 3, style: .continuous)
-                    .fill(feelingColor(run.ratings[key]?.value))
-                    .frame(width: 9, height: 20)
+                    .fill(sensationColor(run.ratings[key]?.sensation))
+                    .frame(width: 7, height: 20)
             }
         }
         .accessibilityLabel("Gefühlswerte")
@@ -365,7 +365,8 @@ struct SettingsView: View {
 
                 Section("Über") {
                     LabeledContent("Projekt", value: "Jugend forscht 2027")
-                    LabeledContent("Sensor", value: "CALERA Research")
+                    LabeledContent("Sensor", value: "CORE (greenTEG)")
+                    LabeledContent("Skalen", value: "ISO 10551:2019")
                     LabeledContent("Durchläufe gespeichert", value: "\(store.runs.count)")
                 }
             }

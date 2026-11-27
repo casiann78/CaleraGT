@@ -2,35 +2,29 @@ import SwiftUI
 
 /// Rückfragen, bevor ein Schritt ausgeführt wird
 enum ConfirmKind: String, Identifiable {
-    case restWithoutTemp, sportWithoutRest, t0, finishWithoutTemp, delete
+    case sportWithoutRest, t0, delete
     var id: String { rawValue }
 
     var title: String {
         switch self {
-        case .restWithoutTemp: return "Raumtemperatur Start fehlt"
         case .sportWithoutRest: return "Ruhe-Gefühl fehlt"
         case .t0: return "Zeitpunkt 0 bestätigen?"
-        case .finishWithoutTemp: return "Raumtemperatur Ende fehlt"
         case .delete: return "Durchlauf löschen?"
         }
     }
 
     var message: String {
         switch self {
-        case .restWithoutTemp: return "Trotzdem mit der Ruhemessung beginnen?"
         case .sportWithoutRest: return "Das Gefühl in Ruhe wurde noch nicht bewertet. Trotzdem mit Sport beginnen?"
-        case .t0: return "Die 20-Minuten-Erholung beginnt jetzt. Du wirst bei 0, 5, 10, 15 und 20 Minuten erinnert, auch bei gesperrtem Handy. Stummschalter und Fokus/Nicht stören ausschalten, damit du den Ton hörst."
-        case .finishWithoutTemp: return "Trotzdem abschließen?"
+        case .t0: return "Die 30-Minuten-Messung beginnt jetzt. Du wirst bei 0, 5, 10, 15, 20, 25 und 30 Minuten erinnert, auch bei gesperrtem Handy. Stummschalter und Fokus/Nicht stören ausschalten, damit du den Ton hörst."
         case .delete: return "Der Durchlauf wird endgültig entfernt. Fehlerhafte Messungen besser als Ausreißer markieren statt löschen."
         }
     }
 
     var button: String {
         switch self {
-        case .restWithoutTemp: return "Trotzdem starten"
         case .sportWithoutRest: return "Sport starten"
-        case .t0: return "Ja, Erholung startet jetzt"
-        case .finishWithoutTemp: return "Abschließen"
+        case .t0: return "Ja, Messung startet jetzt"
         case .delete: return "Endgültig löschen"
         }
     }
@@ -40,6 +34,8 @@ enum ConfirmKind: String, Identifiable {
 struct PrimaryAction {
     let title: String
     let icon: String
+    /// Gesperrt, solange Pflichtfelder fehlen
+    var disabled: Bool = false
     let perform: () -> Void
 }
 
@@ -166,15 +162,29 @@ struct RunView: View {
         let color = r.condition.color
         switch r.phase {
         case .setup:
-            PhaseCard(icon: "checklist", title: "Vorbereitung", color: color) {
-                Text("Sensor anlegen, Kopfdaten ausfüllen und dann 10–15 Minuten ruhig sitzen.")
+            PhaseCard(icon: "waveform.path.ecg", title: "Sensor anlegen", color: color) {
+                Text("Sensor anlegen: \(r.sensorPosition.isEmpty ? defaultSensorPosition : r.sensorPosition), ca. \(sensorLeadMinutes) Min. vor dem Versuch.")
                     .font(.subheadline)
-                ChecklistRow(done: parseNumber(r.roomTempStart) != nil, text: "Raumtemperatur Start")
-                ChecklistRow(done: parseNumber(r.humidity) != nil, text: "Luftfeuchte")
-                ChecklistRow(done: !r.training.isEmpty, text: "Training")
-                ChecklistRow(done: !r.clothing.isEmpty, text: "Kleidung")
-                Button("Kopfdaten ausfüllen") { tab = .details }
-                    .buttonStyle(.bordered)
+                Text("Die ersten ca. \(settleMinutes) Min. nach dem Anlegen werden bei der Auswertung verworfen. Logging Mode im CORE Research Tool starten.")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                Text("Danach die Kopfdaten ausfüllen (Pflichtfelder).")
+                    .font(.subheadline)
+            }
+
+        case .sensor:
+            PhaseCard(icon: "waveform.path.ecg", title: "Sensor angelegt", color: color) {
+                BigClock(since: r.sensorOn, caption: "seit \(timeString(r.sensorOn))")
+                SensorHints(since: r.sensorOn)
+                Text("Pflichtfelder vor der Ruhemessung")
+                    .font(.subheadline.bold())
+                ForEach(r.startChecklist) { item in
+                    ChecklistRow(done: item.ok, text: item.label)
+                }
+                if !r.startComplete {
+                    Button("Kopfdaten ausfüllen") { tab = .details }
+                        .buttonStyle(.bordered)
+                }
             }
 
         case .rest:
@@ -204,19 +214,22 @@ struct RunView: View {
             PhaseCard(icon: "thermometer", title: "Ab in den Messbereich", color: color) {
                 Text("Geh sofort in den Messbereich und bestätige dort Zeitpunkt 0.")
                     .font(.subheadline)
-                Label("Erinnerung bei 0, 5, 10, 15 und 20 Min., auch bei gesperrtem Handy", systemImage: "bell.badge")
+                Label("Erinnerung bei 0, 5, 10, 15, 20, 25 und 30 Min., auch bei gesperrtem Handy", systemImage: "bell.badge")
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
             }
 
         case .recovery:
-            PhaseCard(icon: "timer", title: "Erholung", color: color) {
+            PhaseCard(icon: "timer", title: "Messung (\(measureMinutes) Min.)", color: color) {
                 RecoveryRing(run: r)
                 SlotChips(run: r)
+                Text("Angezeigt ist die Thermal Sensation. Thermal Comfort wird bei jeder Bewertung mit abgefragt.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
                 if r.allSlotsRated {
                     Text("Alle Werte erfasst. Jetzt die Raumtemperatur messen und eintragen.")
                         .font(.subheadline.bold())
-                    LabeledContent("Raumtemperatur Ende") {
+                    LabeledContent("Raumtemperatur Ende *") {
                         HStack(spacing: 4) {
                             TextField("°C", text: text(\.roomTempEnd))
                                 .keyboardType(.decimalPad)
@@ -224,8 +237,11 @@ struct RunView: View {
                             Text("°C").foregroundStyle(.secondary)
                         }
                     }
+                    ForEach(r.endChecklist) { item in
+                        ChecklistRow(done: item.ok, text: item.label)
+                    }
                 } else {
-                    Text("Erst bewerten, dann Kurve ansehen. Während des Versuchs nicht in die CALERA-App schauen.")
+                    Text("Erst bewerten, dann Kurve ansehen. Während des Versuchs nicht auf die Sensor-Kurve schauen.")
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                     reminderStatus(r)
@@ -248,25 +264,21 @@ struct RunView: View {
         }
     }
 
+    @ViewBuilder
     private func restRatingRow(_ r: Run) -> some View {
-        HStack {
-            Text("Gefühl in Ruhe")
-            Spacer()
-            if let v = r.ratings["rest"] {
-                Text(ratingText(v))
-                    .font(.headline.monospacedDigit())
-                    .foregroundStyle(Color.white)
-                    .frame(minWidth: 40)
-                    .padding(.vertical, 4)
-                    .background(Capsule().fill(feelingColor(v.value)))
-            } else {
+        if let v = r.ratings["rest"] {
+            RatingRow(key: "rest", rating: v)
+        } else {
+            HStack {
+                Text("Gefühl in Ruhe")
+                Spacer()
                 Button("Jetzt bewerten") {
                     store.ratingPrompt = RatingPrompt(runId: runId, slot: "rest")
                 }
                 .buttonStyle(.bordered)
             }
+            .font(.subheadline)
         }
-        .font(.subheadline)
     }
 
     @ViewBuilder
@@ -297,6 +309,7 @@ struct RunView: View {
             }
             .buttonStyle(.borderedProminent)
             .controlSize(.large)
+            .disabled(action.disabled)
             .tint(r.condition.color)
             .padding(.horizontal)
             .padding(.vertical, 10)
@@ -307,8 +320,12 @@ struct RunView: View {
     private func primaryAction(_ r: Run) -> PrimaryAction? {
         switch r.phase {
         case .setup:
-            return PrimaryAction(title: "Ruhemessung starten", icon: "play.fill") {
-                if parseNumber(r.roomTempStart) == nil { confirm = .restWithoutTemp } else { store.startRest(runId) }
+            return PrimaryAction(title: "Sensor angelegt", icon: "waveform.path.ecg") {
+                store.startSensor(runId)
+            }
+        case .sensor:
+            return PrimaryAction(title: "Ruhemessung starten", icon: "play.fill", disabled: !r.startComplete) {
+                store.startRest(runId)
             }
         case .rest:
             return PrimaryAction(title: "Ruhemessung beenden", icon: "stop.fill") {
@@ -328,8 +345,8 @@ struct RunView: View {
             }
         case .recovery:
             guard r.allSlotsRated else { return nil }
-            return PrimaryAction(title: "Durchlauf abschließen", icon: "checkmark.circle.fill") {
-                if parseNumber(r.roomTempEnd) == nil { confirm = .finishWithoutTemp } else { store.finish(runId) }
+            return PrimaryAction(title: "Durchlauf abschließen", icon: "checkmark.circle.fill", disabled: !r.endComplete) {
+                store.finish(runId)
             }
         case .done, .aborted:
             return nil
@@ -338,12 +355,10 @@ struct RunView: View {
 
     private func perform(_ kind: ConfirmKind) {
         switch kind {
-        case .restWithoutTemp: store.startRest(runId)
         case .sportWithoutRest: store.startSport(runId)
         case .t0:
             store.requestNotificationPermission()
             store.confirmT0(runId)
-        case .finishWithoutTemp: store.finish(runId)
         case .delete: store.delete(runId)
         }
     }
@@ -352,26 +367,31 @@ struct RunView: View {
 
     private func detailsForm(_ r: Run) -> some View {
         Form {
-            Section("Durchlauf") {
+            Section {
                 Picker("Bedingung", selection: conditionBinding) {
                     ForEach(Condition.allCases) { c in
                         Label("\(c.label) (\(c.target))", systemImage: c.icon).tag(c)
                     }
                 }
-                LabeledContent("Durchlauf-Nr.") {
+                LabeledContent("Durchlauf-Nr. *") {
                     TextField("1", text: text(\.runNo))
                         .keyboardType(.numberPad)
                         .multilineTextAlignment(.trailing)
                 }
-                DatePicker("Datum", selection: dateBinding, displayedComponents: .date)
+                DatePicker("Datum *", selection: dateBinding, displayedComponents: .date)
+                DatePicker("Uhrzeit *", selection: timeBinding, displayedComponents: .hourAndMinute)
+            } header: {
+                Text("Durchlauf")
+            } footer: {
+                Text("* Pflichtfeld")
             }
 
             Section {
-                numberField("Raumtemperatur Start", unit: "°C", \.roomTempStart)
+                numberField("Raumtemperatur Start *", unit: "°C", \.roomTempStart)
                 if r.phase != .recovery {
-                    numberField("Raumtemperatur Ende", unit: "°C", \.roomTempEnd)
+                    numberField("Raumtemperatur Ende *", unit: "°C", \.roomTempEnd)
                 }
-                numberField("Luftfeuchte", unit: "%", \.humidity)
+                numberField("Luftfeuchtigkeit *", unit: "%", \.humidity)
                 labeled("Ort / wie wurde die Temperatur erzeugt?", "z. B. Bad mit Heizlüfter", \.location)
             } header: {
                 Text("Umgebung")
@@ -379,17 +399,20 @@ struct RunView: View {
                 Text("Ziel: \(r.condition.target). Immer die tatsächlich gemessene Temperatur eintragen.")
             }
 
-            Section("Person") {
+            Section {
+                labeled("Sensorposition *", "links, etwas seitlich unterhalb der Brust", \.sensorPosition)
+                labeled("Kleidung (immer gleich) *", "z. B. T-Shirt, kurze Hose", \.clothing)
                 labeled("Training (Art, Dauer, Intensität)", "z. B. 30 Min. Joggen, mittel", \.training)
-                labeled("Kleidung", "z. B. T-Shirt, kurze Hose", \.clothing)
+            } header: {
+                Text("Person und Sensor")
             }
 
             Section {
-                labeled("Name der Sensor-CSV", "z. B. calera_2026-11-10.csv", \.sensorFile)
+                labeled("Name der Sensor-CSV", "z. B. core_2026-12-01.csv", \.sensorFile)
             } header: {
-                Text("Sensor")
+                Text("Sensordatei")
             } footer: {
-                Text("Die Datei kommt unverändert nach data/raw/ im Repository.")
+                Text("Die Datei aus dem CORE Research Tool kommt unverändert nach data/raw/ im Repository.")
             }
         }
         .scrollDismissesKeyboard(.interactively)
@@ -449,6 +472,13 @@ struct RunView: View {
         )
     }
 
+    private var timeBinding: Binding<Date> {
+        Binding(
+            get: { Fmt.clock.date(from: store.run(runId)?.time ?? "") ?? Date() },
+            set: { newValue in store.update(runId) { $0.time = Fmt.clock.string(from: newValue) } }
+        )
+    }
+
     private var dateBinding: Binding<Date> {
         Binding(
             get: { Fmt.day.date(from: store.run(runId)?.date ?? "") ?? Date() },
@@ -472,5 +502,39 @@ struct RunView: View {
             Text(label).font(.caption).foregroundStyle(.secondary)
             TextField(placeholder, text: text(keyPath), axis: .vertical)
         }
+    }
+}
+
+/// Live-Hinweise nach dem Anlegen des Sensors: Einschwingzeit und Wartezeit bis zum Versuch
+struct SensorHints: View {
+    let since: Double?
+
+    var body: some View {
+        TimelineView(.periodic(from: .now, by: 1)) { context in
+            let elapsed = context.date.ms - (since ?? context.date.ms)
+            VStack(alignment: .leading, spacing: 4) {
+                Text(settleText(elapsed))
+                Text(leadText(elapsed))
+            }
+            .font(.footnote)
+            .foregroundStyle(.secondary)
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+
+    private func settleText(_ elapsed: Double) -> String {
+        let limit = Double(settleMinutes) * 60000
+        if elapsed < limit {
+            return "Einschwingzeit: noch \(durationString(limit - elapsed)). Diese ersten \(settleMinutes) Min. werden bei der Auswertung verworfen."
+        }
+        return "Einschwingzeit vorbei. Die ersten \(settleMinutes) Min. werden bei der Auswertung verworfen."
+    }
+
+    private func leadText(_ elapsed: Double) -> String {
+        let limit = Double(sensorLeadMinutes) * 60000
+        if elapsed < limit {
+            return "Versuch ca. \(sensorLeadMinutes) Min. nach dem Anlegen beginnen: noch \(durationString(limit - elapsed))."
+        }
+        return "Der Sensor ist seit \(sensorLeadMinutes) Min. angelegt, der Versuch kann beginnen."
     }
 }
