@@ -7,9 +7,11 @@
 <meta name="claude:viewport-fit-sides" content="cover">
 <!--
   Messprotokoll-App für das Jugend-forscht-Projekt „Wärmefluss und Wärmeempfinden“.
-  - Kopfdaten pro Durchlauf erfassen (Datum, Raumtemperatur, Luftfeuchte, Training, Kleidung …)
-  - Ruhe- und Sportphase mit Uhrzeit festhalten
-  - Nach Bestätigung von Zeitpunkt 0: Erinnerung (Ton, Vibration) bei 0, 5, 10, 15 und 20 Min.
+  - Pflichtfelder pro Durchlauf erfassen (Datum, Uhrzeit, Durchlauf-Nr., Sensorposition, Kleidung,
+    Raumtemperatur Start/Ende, Luftfeuchtigkeit)
+  - Sensor anlegen, Ruhe- und Sportphase mit Uhrzeit festhalten
+  - Nach Bestätigung von Zeitpunkt 0: Erinnerung (Ton, Vibration) bei 0, 5, 10, 15, 20, 25 und 30 Min.
+  - Gefühl nach ISO 10551:2019 getrennt erfassen: Thermal Sensation (−4 … +4) und Thermal Comfort (5 Stufen)
   - Export als CSV für die Auswertung in analyse/ und als JSON-Sicherung
   Speicherung: immer im Browser (localStorage). Als claude.ai-Artifact geöffnet zusätzlich
   in der Datenbank des Artifacts, damit die Daten auf allen Geräten verfügbar sind.
@@ -95,9 +97,9 @@
   table { width: 100%; border-collapse: collapse; font-size: .93rem; }
   th, td { text-align: left; padding: 6px 4px; border-bottom: 1px solid var(--border); }
   td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
-  .slots { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; margin-top: 10px; }
-  .slot { border: 1px solid var(--border); border-radius: 10px; padding: 6px 2px; text-align: center; font-size: .85rem; }
-  .slot b { display: block; font-size: 1.15rem; font-variant-numeric: tabular-nums; }
+  .slots { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; margin-top: 10px; }
+  .slot { border: 1px solid var(--border); border-radius: 10px; padding: 6px 0; text-align: center; font-size: .75rem; }
+  .slot b { display: block; font-size: 1rem; font-variant-numeric: tabular-nums; }
   .slot.done { border-color: var(--ok); }
   .slot.due { border-color: var(--danger); background: var(--danger-bg); }
   .runlist { display: flex; flex-direction: column; gap: 6px; }
@@ -120,6 +122,12 @@
   .scale { display: flex; flex-direction: column; gap: 8px; }
   .scale button { display: flex; justify-content: space-between; align-items: center; padding: 14px 16px; font-size: 1.1rem; }
   .scale button b { font-size: 1.3rem; min-width: 2.5em; text-align: left; font-variant-numeric: tabular-nums; }
+  .scale.one button { justify-content: center; }
+  .stepcap { text-align: center; font-weight: 600; color: var(--accent); margin: 0; }
+  .src { font-size: .8rem; color: var(--muted); text-align: center; margin: 10px 0 0; }
+  .reqlist { list-style: none; padding: 0; margin: 6px 0; display: flex; flex-direction: column; gap: 3px; font-size: .93rem; }
+  .reqlist .ok { color: var(--ok); } .reqlist .miss { color: var(--muted); }
+  button:disabled { opacity: .45; cursor: not-allowed; }
   /* Bestätigungsdialog (statt confirm/prompt, die im Artifact-Viewer nicht funktionieren) */
   #dialog { position: fixed; inset: 0; z-index: 30; background: var(--scrim); display: flex; align-items: center; justify-content: center;
     padding: calc(16px + env(safe-area-inset-top, 0px)) max(16px, env(safe-area-inset-right, 0px))
@@ -144,23 +152,35 @@
 'use strict';
 
 // ---------- Konstanten ----------
-const STORE_KEY = 'jufo-calera-protokoll-v1';
-const SLOTS = [0, 5, 10, 15, 20];               // Bewertungszeitpunkte in Minuten nach Zeitpunkt 0
+// Neuer Speicherschlüssel und neue Sammlung: Daten der alten Version (Skala −3 … +3) werden nicht vermischt.
+const STORE_KEY = 'jufo-core-protokoll-v2';
+const DB_COLLECTION = 'runs_v2';
+const DATA_VERSION = 2;                         // Version der Sicherungsdatei (JSON)
+const SLOTS = [0, 5, 10, 15, 20, 25, 30];       // Bewertungszeitpunkte in Minuten nach Zeitpunkt 0
+const MEASURE_MIN = 30;                         // Messdauer nach Zeitpunkt 0
+const SETTLE_MIN = 5;                           // erste Minuten nach dem Anlegen: werden bei der Auswertung verworfen
+const SENSOR_LEAD_MIN = 15;                     // Sensor ca. so viele Minuten vor dem Versuch anlegen
 const TARGET_RUNS = 3;                          // mindestens 3 Durchläufe pro Bedingung
+const DEFAULT_SENSOR_POSITION = 'links, etwas seitlich unterhalb der Brust';
 const CONDITIONS = {
-  kalt:     { label: 'Kalt',     target: '10–12 °C', min: 10, max: 12 },
-  angenehm: { label: 'Angenehm', target: '21–22 °C', min: 21, max: 22 },
-  warm:     { label: 'Warm',     target: '25–28 °C', min: 25, max: 28 },
+  kalt:     { label: 'Kalt',     target: 'ca. 10–12 °C', min: 10, max: 12 },
+  angenehm: { label: 'Angenehm', target: 'ca. 21–22 °C', min: 21, max: 22 },
+  warm:     { label: 'Warm',     target: 'ca. 30 °C',    min: 30, max: 30 },
 };
-const SCALE = [[3, 'sehr heiß'], [2, 'warm'], [1, 'etwas warm'], [0, 'neutral'],
-               [-1, 'etwas kalt'], [-2, 'kalt'], [-3, 'sehr kalt']];
-const QUESTION = 'Wie warm oder kalt fühlt sich mein ganzer Körper gerade an?';
+// Gefühlsskalen nach ISO 10551:2019, bereitgestellt von greenTEG
+const SENSATION_SCALE = [[4, 'sehr heiß'], [3, 'heiß'], [2, 'warm'], [1, 'leicht warm'], [0, 'neutral'],
+                         [-1, 'leicht kühl'], [-2, 'kühl'], [-3, 'kalt'], [-4, 'sehr kalt']];
+const COMFORT_SCALE = [[0, 'angenehm'], [1, 'leicht unangenehm'], [2, 'unangenehm'],
+                       [3, 'sehr unangenehm'], [4, 'extrem unangenehm']];
+const SENSATION_QUESTION = 'Ich fühle mich …';
+const COMFORT_QUESTION = 'Ich finde es …';
+const SOURCE_TEXT = 'Skalen nach ISO 10551:2019, bereitgestellt von greenTEG';
 const IN_VIEWER = !!(window.claude && typeof window.claude.use === 'function');
 
 // ---------- Zustand ----------
 let state = loadLocal();
 let view = { name: 'home' };
-let ratingTarget = null;      // { runId, slot } – slot ist 'rest' oder eine Minute aus SLOTS
+let ratingTarget = null;      // { runId, slot, step, sensation } – slot ist 'rest' oder eine Minute aus SLOTS, step 'sensation' oder 'comfort'
 let audioCtx = null;
 let wakeLock = null;
 let lastAlarm = 0;
@@ -169,7 +189,7 @@ const baseTitle = document.title;
 
 // ---------- Speicherung ----------
 // 1) localStorage: schnelle Kopie auf diesem Gerät
-// 2) Artifact-Datenbank (nur im claude.ai-Viewer): ein Dokument pro Durchlauf unter runs/<id>
+// 2) Artifact-Datenbank (nur im claude.ai-Viewer): ein Dokument pro Durchlauf unter runs_v2/<id>
 let db = null;
 let syncState = IN_VIEWER ? 'connecting' : 'local';
 const writeTimers = {};
@@ -205,8 +225,8 @@ async function flush(id) {
   inflight[id] = true;
   const r = getRun(id);
   try {
-    if (r) await db.doc('runs/' + id).set(JSON.parse(JSON.stringify(r)));
-    else await db.doc('runs/' + id).delete();
+    if (r) await db.doc(DB_COLLECTION + '/' + id).set(JSON.parse(JSON.stringify(r)));
+    else await db.doc(DB_COLLECTION + '/' + id).delete();
     if (!Object.keys(writeTimers).length) setSync('synced');
   } catch (e) {
     setSync('error', e && e.code);
@@ -240,7 +260,7 @@ async function connectDb() {
   if (!db) { setSync('local'); return; }
   let firstConfirmed = false;
   const timeout = setTimeout(() => { if (!firstConfirmed) setSync('error', 'keine Verbindung'); }, 10000);
-  db.collection('runs').onSnapshot((snap) => {
+  db.collection(DB_COLLECTION).onSnapshot((snap) => {
     let changed = false;
     for (const ch of snap.docChanges()) {
       const id = ch.doc.id;
@@ -276,6 +296,7 @@ function fmtTime(ms) { if (!ms) return ''; const d = new Date(ms); return `${pad
 function fmtDateTime(ms) { if (!ms) return ''; const d = new Date(ms); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${fmtTime(ms)}`; }
 function fmtDur(ms) { const s = Math.max(0, Math.floor(ms / 1000)); return `${pad(Math.floor(s / 60))}:${pad(s % 60)}`; }
 function today() { const d = new Date(); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; }
+function nowTime() { const d = new Date(); return `${pad(d.getHours())}:${pad(d.getMinutes())}`; }
 // Zahl aus Texteingabe lesen; Einheiten (°C, %) und Leerzeichen werden ignoriert („21,5 °C“ → 21.5)
 function num(v) {
   if (v === '' || v === null || v === undefined) return null;
@@ -318,6 +339,7 @@ function phase(r) {
   if (r.sportEnd) return 'ready';
   if (r.restStart && !r.restEnd) return 'rest';
   if (r.restEnd) return 'afterRest';
+  if (r.sensorOn) return 'sensor';
   return 'setup';
 }
 function recoveryRun() { return state.runs.find((r) => phase(r) === 'recovery'); }
@@ -377,7 +399,7 @@ function alarm(r, slot) {
   const key = r.id + ':' + slot;
   if (document.hidden && !notifiedSlots.has(key)) {
     notifiedSlots.add(key);
-    notify(`Minute ${slot}: ${QUESTION}`);
+    notify(`Minute ${slot}: bitte Thermal Sensation und Thermal Comfort bewerten`);
   }
 }
 
@@ -409,6 +431,18 @@ function updateLive() {
       const rem = r.t0 + next * 60000 - Date.now();
       nextEl.textContent = rem > 0 ? `Nächste Bewertung (Min. ${next}) in ${fmtDur(rem)}` : `Bewertung Min. ${next} ist jetzt fällig!`;
     }
+  }
+  const sv = view.name === 'run' ? getRun(view.id) : null;
+  const sensorEl = $('#sensor-live');
+  if (sensorEl && sv && sv.sensorOn) {
+    const el = Date.now() - sv.sensorOn;
+    const settle = el < SETTLE_MIN * 60000
+      ? `Einschwingzeit: noch ${fmtDur(SETTLE_MIN * 60000 - el)}. Diese ersten ${SETTLE_MIN} Min. werden bei der Auswertung verworfen.`
+      : `Einschwingzeit vorbei. Die ersten ${SETTLE_MIN} Min. werden bei der Auswertung verworfen.`;
+    const lead = el < SENSOR_LEAD_MIN * 60000
+      ? `Versuch ca. ${SENSOR_LEAD_MIN} Min. nach dem Anlegen beginnen: noch ${fmtDur(SENSOR_LEAD_MIN * 60000 - el)}.`
+      : `Der Sensor ist seit ${SENSOR_LEAD_MIN} Min. angelegt, der Versuch kann beginnen.`;
+    sensorEl.innerHTML = esc(settle) + '<br>' + esc(lead);
   }
   const od = $('#overdue');
   if (od && ratingTarget && ratingTarget.slot !== 'rest') {
@@ -446,7 +480,7 @@ function renderHome() {
   const active = state.runs.filter((r) => !['done', 'aborted', 'setup'].includes(phase(r)));
   let html = `
     <h1>Messprotokoll Wärmefluss</h1>
-    <p class="muted">Jugend forscht 2027 · CALERA Research · Gefühl nach dem Sport vs. Wärmefluss</p>
+    <p class="muted">Jugend forscht 2027 · CORE Sensor · Gefühl nach dem Sport vs. Wärmefluss</p>
     <p class="sync" id="sync"></p>`;
   if (active.length) {
     html += `<div class="msg warn">Laufender Durchlauf: ` + active.map((r) =>
@@ -466,10 +500,10 @@ function renderHome() {
     if (!runs.length) html += `<p class="muted">Noch keine Durchläufe. Oben „${c.label}“ antippen, um den ersten anzulegen.</p>`;
     else {
       html += `<div class="runlist" style="margin-top:10px">` + runs.map((r) => {
-        const feel = ['rest', ...SLOTS].map((s) => fmtSigned(r.ratings[s]?.value)).join(' ');
+        const feel = ['rest', ...SLOTS].map((s) => fmtSigned(r.ratings[s]?.sensation)).join(' ');
         return `<button class="runitem" data-act="open" data-id="${r.id}">
           <span><b>Nr. ${esc(r.runNo)}</b> · ${esc(r.date)}${r.roomTempStart !== '' && r.roomTempStart != null ? ' · ' + esc(r.roomTempStart) + ' °C' : ''}
-          <br><small class="muted">Gefühl R|0|5|10|15|20: ${feel}</small>${r.outlier ? '<br><small class="t-warm">⚑ als Ausreißer markiert</small>' : ''}</span>
+          <br><small class="muted">Sensation R|0|5|…|30: ${feel}</small>${r.outlier ? '<br><small class="t-warm">⚑ als Ausreißer markiert</small>' : ''}</span>
           ${statusBadge(r)}</button>`;
       }).join('') + `</div>`;
     }
@@ -491,7 +525,8 @@ function renderHome() {
     </div></section>
     <section class="card"><h2>Sicherheit</h2>
     <p>Versuche nur mit Absprache der Eltern oder des Betreuers. Raumtemperatur nicht unter 8 °C und nicht über 30 °C.
-    Keine Sauna, heiße Dusche oder kaltes Wasser direkt nach dem Sport. <b>Bei Schwindel oder Frösteln sofort abbrechen.</b></p></section>`;
+    Keine Sauna, heiße Dusche oder kaltes Wasser direkt nach dem Sport. <b>Bei Schwindel oder Frösteln sofort abbrechen.</b></p></section>
+    <p class="src">${SOURCE_TEXT}</p>`;
   return html;
 }
 
@@ -511,26 +546,68 @@ function warnings(r) {
   }
   const h = num(r.humidity);
   if (h !== null && (h < 0 || h > 100)) out.push(`<div class="msg warn">Luftfeuchte muss zwischen 0 und 100 % liegen.</div>`);
-  if (r.condition === 'warm') out.push(`<div class="msg info">Warm selbst erzeugen (Heizung/Heizlüfter oder Auto mit Heizung). Keine Sauna, heiße Dusche oder Dampf. Tatsächlich gemessene Temperatur notieren.</div>`);
+  if (r.condition === 'warm') out.push(`<div class="msg info">Warm selbst erzeugen (Heizung/Heizlüfter oder Auto mit Heizung) auf ca. 30 °C, aber nie darüber. Keine Sauna, heiße Dusche oder Dampf. Tatsächlich gemessene Temperatur notieren.</div>`);
   return out.join('');
+}
+
+// Pflichtfelder: [Schlüssel, Bezeichnung, Art]
+const REQUIRED_START = [
+  ['runNo', 'Durchlauf-Nr.', 'number'], ['date', 'Datum', 'text'], ['time', 'Uhrzeit', 'text'],
+  ['sensorPosition', 'Sensorposition', 'text'], ['clothing', 'Kleidung', 'text'],
+  ['roomTempStart', 'Raumtemperatur Start', 'number'], ['humidity', 'Luftfeuchtigkeit', 'number'],
+];
+const REQUIRED_END = [['roomTempEnd', 'Raumtemperatur Ende', 'number']];
+function isFilled(r, key, kind) {
+  const v = r[key];
+  return kind === 'number' ? num(v) !== null : String(v ?? '').trim() !== '';
+}
+function missingFields(r, list) { return list.filter(([k, , kind]) => !isFilled(r, k, kind)).map(([, label]) => label); }
+function requiredHtml(r, list) {
+  return '<ul class="reqlist">' + list.map(([k, label, kind]) => {
+    const ok = isFilled(r, k, kind);
+    return `<li class="${ok ? 'ok' : 'miss'}">${ok ? '✓' : '○'} ${esc(label)}</li>`;
+  }).join('') + '</ul>';
+}
+// Hakenliste und gesperrten Knopf aktualisieren, ohne die Seite neu zu zeichnen (Cursor bleibt im Feld)
+function refreshRequired(r) {
+  const list = phase(r) === 'recovery' ? REQUIRED_END : REQUIRED_START;
+  const box = $('#req-box'); if (box) box.innerHTML = requiredHtml(r, list);
+  const btn = $('#btn-gate'); if (btn) btn.disabled = missingFields(r, list).length > 0;
+}
+const sensationLabel = (v) => { const e = SENSATION_SCALE.find(([x]) => x === v); return e ? e[1] : ''; };
+const comfortLabel = (v) => { const e = COMFORT_SCALE.find(([x]) => x === v); return e ? e[1] : '–'; };
+
+function restRatedText(r) {
+  const v = r.ratings.rest;
+  if (!v) return 'Ruhe-Gefühl noch nicht bewertet';
+  if (v.skipped) return 'Ruhe-Gefühl: nicht bewertet';
+  return `Ruhe: Sensation <b>${fmtSigned(v.sensation)}</b>, Comfort <b>${esc(comfortLabel(v.comfort))}</b>`;
 }
 
 function renderPhase(r) {
   const p = phase(r);
-  const restRated = r.ratings.rest ? `Ruhe-Gefühl: <b>${fmtSigned(r.ratings.rest.value)}</b>` : 'Ruhe-Gefühl noch nicht bewertet';
   let body = '';
   if (p === 'setup') {
-    body = `<p>1. Kopfdaten unten ausfüllen (mindestens Raumtemperatur Start).</p>
-      <p>2. Sensor anlegen und Ruhemessung beginnen (10–15 Min.).</p>
-      <button class="primary big" data-act="restStart">Ruhemessung starten</button>`;
+    body = `<p>1. Sensor anlegen: ${esc(r.sensorPosition || DEFAULT_SENSOR_POSITION)}, ca. ${SENSOR_LEAD_MIN} Min. vor dem Versuch.</p>
+      <p class="muted">Die ersten ca. ${SETTLE_MIN} Min. nach dem Anlegen werden bei der Auswertung verworfen. Logging Mode im CORE Research Tool starten.</p>
+      <p>2. Kopfdaten unten ausfüllen (Pflichtfelder mit *).</p>
+      <button class="primary big" data-act="sensorOn">Sensor angelegt</button>`;
+  } else if (p === 'sensor') {
+    body = `<p class="muted">Sensor angelegt um ${fmtTime(r.sensorOn)}</p>
+      <div class="clock" data-since="${r.sensorOn}">00:00</div>
+      <p id="sensor-live" class="muted"></p>
+      <p><b>Pflichtfelder vor der Ruhemessung</b></p>
+      <div id="req-box">${requiredHtml(r, REQUIRED_START)}</div>
+      <p class="muted">Fehlende Angaben unten bei „Kopfdaten“ eintragen.</p>
+      <button id="btn-gate" class="primary big" data-act="restStart" ${missingFields(r, REQUIRED_START).length ? 'disabled' : ''}>Ruhemessung starten</button>`;
   } else if (p === 'rest') {
     body = `<p class="muted">Ruhemessung seit ${fmtTime(r.restStart)} · Ziel 10–15 Min.</p>
       <div class="clock" data-since="${r.restStart}">00:00</div>
-      <p>${restRated}</p>
+      <p>${restRatedText(r)}</p>
       <div class="row"><button data-act="rateRest">Ruhe-Gefühl bewerten</button>
       <button class="primary" data-act="restEnd">Ruhemessung beenden</button></div>`;
   } else if (p === 'afterRest') {
-    body = `<p>Ruhemessung ${fmtTime(r.restStart)}–${fmtTime(r.restEnd)} · ${restRated}</p>
+    body = `<p>Ruhemessung ${fmtTime(r.restStart)}–${fmtTime(r.restEnd)} · ${restRatedText(r)}</p>
       ${r.ratings.rest ? '' : '<button data-act="rateRest" style="margin-bottom:8px">Ruhe-Gefühl bewerten</button>'}
       <p>3. Sport machen (z. B. 30 Min., immer gleiche Intensität).</p>
       <button class="primary big" data-act="sportStart">Sport starten</button>`;
@@ -540,7 +617,7 @@ function renderPhase(r) {
       <button class="primary big" data-act="sportEnd">Sport beendet</button>`;
   } else if (p === 'ready') {
     body = `<p>Sport ${fmtTime(r.sportStart)}–${fmtTime(r.sportEnd)}.</p>
-      <p><b>Sofort in den Messbereich gehen.</b> Sobald du dort bist, Zeitpunkt 0 bestätigen. Danach wirst du bei 0, 5, 10, 15 und 20 Min. erinnert.</p>
+      <p><b>Sofort in den Messbereich gehen.</b> Sobald du dort bist, Zeitpunkt 0 bestätigen. Danach wirst du bei 0, 5, 10, 15, 20, 25 und 30 Min. erinnert.</p>
       <button class="primary big" data-act="t0">Ich bin im Messbereich – Zeitpunkt 0 bestätigen</button>`;
   } else if (p === 'recovery') {
     const elapsed = Date.now() - r.t0;
@@ -551,13 +628,15 @@ function renderPhase(r) {
       <div class="slots">` + SLOTS.map((s) => {
         const v = r.ratings[s];
         const cls = v ? 'done' : (elapsed >= s * 60000 ? 'due' : '');
-        return `<div class="slot ${cls}">${s} Min.<b>${v ? (v.skipped ? '×' : fmtSigned(v.value)) : '·'}</b></div>`;
+        return `<div class="slot ${cls}">${s}′<b>${v ? (v.skipped ? '×' : fmtSigned(v.sensation)) : '·'}</b></div>`;
       }).join('') + `</div>
-      <div class="msg info">Erst bewerten, dann Kurve ansehen. Während des Versuchs nicht in die CALERA-App schauen.</div>`;
+      <p class="muted" style="margin-top:6px">Angezeigt ist die Thermal Sensation. Comfort wird bei jeder Bewertung mit abgefragt.</p>
+      <div class="msg info">Erst bewerten, dann Kurve ansehen. Während des Versuchs nicht auf die Sensor-Kurve schauen.</div>`;
     if (allRated) {
       body += `<p><b>Fertig!</b> Jetzt Raumtemperatur am Ende messen und eintragen.</p>
-        ${field(r, 'roomTempEnd', 'Raumtemperatur Ende [°C]', 'text', 'inputmode="decimal"')}
-        <button class="primary big" style="margin-top:10px" data-act="finish">Durchlauf abschließen</button>`;
+        ${field(r, 'roomTempEnd', 'Raumtemperatur Ende [°C] *', 'text', 'inputmode="decimal"')}
+        <div id="req-box">${requiredHtml(r, REQUIRED_END)}</div>
+        <button id="btn-gate" class="primary big" style="margin-top:10px" data-act="finish" ${missingFields(r, REQUIRED_END).length ? 'disabled' : ''}>Durchlauf abschließen</button>`;
     }
     body += `<div class="row" style="margin-top:10px"><button data-act="testSound">🔔 Ton testen</button></div>`;
   } else if (p === 'done') {
@@ -567,7 +646,7 @@ function renderPhase(r) {
     body = `<div class="msg danger">Abgebrochen um ${fmtTime(r.abortedAt)}${r.abortReason ? ': ' + esc(r.abortReason) : ''}</div>
       <p class="muted">Der Durchlauf bleibt gespeichert und wird beim Export als „aborted“ markiert.</p>`;
   }
-  const canAbort = ['rest', 'afterRest', 'sport', 'ready', 'recovery'].includes(p);
+  const canAbort = ['sensor', 'rest', 'afterRest', 'sport', 'ready', 'recovery'].includes(p);
   return `<section class="card b-${r.condition}"><h2>Ablauf</h2>${body}
     ${p === 'recovery' || p === 'sport' ? '<div class="msg warn">Bei Schwindel oder Frösteln sofort abbrechen.</div>' : ''}
     ${canAbort ? '<button class="danger" style="margin-top:6px" data-act="abort">Versuch abbrechen</button>' : ''}</section>`;
@@ -579,13 +658,16 @@ function renderRatingsTable(r) {
     const label = s === 'rest' ? 'Ruhe' : `${s} Min.`;
     let delay = '';
     if (v && s !== 'rest' && typeof v.delay_s === 'number') delay = v.delay_s > 0 ? `+${v.delay_s} s` : '';
-    return `<tr><td>${label}</td><td class="num">${v ? (v.skipped ? 'nicht bewertet' : fmtSigned(v.value)) : '–'}</td>
+    const sens = !v ? '–' : v.skipped ? 'nicht bewertet' : `${fmtSigned(v.sensation)} ${esc(sensationLabel(v.sensation))}`;
+    const comf = !v ? '–' : v.skipped ? '' : esc(comfortLabel(v.comfort));
+    return `<tr><td>${label}</td><td>${sens}</td><td>${comf}</td>
       <td class="num">${v ? fmtTime(v.time) : ''}</td><td class="num">${delay}</td></tr>`;
   }).join('');
-  return `<section class="card"><h2>Gefühlswerte (−3 sehr kalt … +3 sehr heiß)</h2>
-    <div class="tablewrap"><table><thead><tr><th>Zeitpunkt</th><th class="num">Wert</th><th class="num">Uhrzeit</th><th class="num">Verspätung</th></tr></thead>
+  return `<section class="card"><h2>Gefühlswerte</h2>
+    <div class="tablewrap"><table><thead><tr><th>Zeitpunkt</th><th>Thermal Sensation</th><th>Thermal Comfort</th><th class="num">Uhrzeit</th><th class="num">Verspätung</th></tr></thead>
     <tbody>${rows}</tbody></table></div>
-    <p class="muted">Vertippt? Nicht nachträglich ändern, sondern unter „Notizen“ vermerken.</p></section>`;
+    <p class="muted">Vertippt? Nicht nachträglich ändern, sondern unter „Notizen“ vermerken.</p>
+    <p class="src">${SOURCE_TEXT}</p></section>`;
 }
 
 function renderRun(r) {
@@ -596,17 +678,20 @@ function renderRun(r) {
     <p class="sync" id="sync"></p>
     ${renderPhase(r)}
     <section class="card"><h2>Kopfdaten</h2>
+      <p class="muted">* Pflichtfeld</p>
       <div class="grid">
         <label class="f"><span>Bedingung</span><select id="f-condition" data-field="condition">
           ${Object.entries(CONDITIONS).map(([k, cc]) => `<option value="${k}" ${k === r.condition ? 'selected' : ''}>${cc.label} (${cc.target})</option>`).join('')}
         </select></label>
-        ${field(r, 'runNo', 'Durchlauf-Nr.', 'number', 'min="1" inputmode="numeric"')}
-        ${field(r, 'date', 'Datum', 'date')}
-        ${field(r, 'humidity', 'Luftfeuchte [%]', 'text', 'inputmode="decimal"')}
-        ${field(r, 'roomTempStart', 'Raumtemperatur Start [°C]', 'text', 'inputmode="decimal"')}
-        ${phase(r) === 'recovery' ? '' : field(r, 'roomTempEnd', 'Raumtemperatur Ende [°C]', 'text', 'inputmode="decimal"')}
+        ${field(r, 'runNo', 'Durchlauf-Nr. *', 'number', 'min="1" inputmode="numeric"')}
+        ${field(r, 'date', 'Datum *', 'date')}
+        ${field(r, 'time', 'Uhrzeit *', 'time')}
+        ${field(r, 'roomTempStart', 'Raumtemperatur Start [°C] *', 'text', 'inputmode="decimal"')}
+        ${phase(r) === 'recovery' ? '' : field(r, 'roomTempEnd', 'Raumtemperatur Ende [°C] *', 'text', 'inputmode="decimal"')}
+        ${field(r, 'humidity', 'Luftfeuchtigkeit [%] *', 'text', 'inputmode="decimal"')}
+        ${field(r, 'sensorPosition', 'Sensorposition *', 'text', '', true)}
+        ${field(r, 'clothing', 'Kleidung (immer gleich) *', 'text', 'placeholder="z. B. T-Shirt, kurze Hose"', true)}
         ${field(r, 'training', 'Training (Art, Dauer, Intensität)', 'text', 'placeholder="z. B. 30 Min. Joggen, mittel"', true)}
-        ${field(r, 'clothing', 'Kleidung', 'text', 'placeholder="z. B. T-Shirt, kurze Hose"', true)}
         ${field(r, 'location', 'Ort / wie wurde die Temperatur erzeugt?', 'text', 'placeholder="z. B. Bad mit Heizlüfter"', true)}
         ${field(r, 'sensorFile', 'Name der Sensor-CSV (data/raw/)', 'text', '', true)}
       </div>
@@ -625,35 +710,47 @@ function renderRun(r) {
 }
 
 // ---------- Bewertungs-Overlay ----------
+// Zwei Schritte pro Zeitpunkt: 1. Thermal Sensation („Ich fühle mich …“), 2. Thermal Comfort („Ich finde es …“)
 function openRating(runId, slot) {
-  ratingTarget = { runId, slot };
-  const isRest = slot === 'rest';
+  ratingTarget = { runId, slot, step: 'sensation', sensation: null };
+  renderRating();
   const o = $('#overlay');
-  o.innerHTML = `<div class="inner">
-    <h2>${isRest ? 'Bewertung in Ruhe' : `Bewertung: Minute ${slot}`}</h2>
-    <p class="question">„${QUESTION}“</p>
-    <p class="muted" style="text-align:center">Ehrlich und spontan antworten. Nicht vorher in die CALERA-App schauen.</p>
-    <p id="overdue" class="t-warm" style="text-align:center;font-weight:600"></p>
-    <div class="scale">${SCALE.map(([v, l]) =>
-      `<button data-act="rate" data-value="${v}"><b>${fmtSigned(v)}</b><span>${l}</span></button>`).join('')}</div>
-    <div class="row" style="margin-top:14px">
-      ${isRest ? '<button data-act="closeRating">Schließen</button>' : '<button data-act="skipRating">Nicht bewertet (überspringen)</button>'}
-    </div></div>`;
   o.hidden = false;
   o.scrollTop = 0;
   updateLive();
+}
+function renderRating() {
+  const t = ratingTarget;
+  if (!t) return;
+  const isRest = t.slot === 'rest';
+  const isSens = t.step === 'sensation';
+  const scale = isSens ? SENSATION_SCALE : COMFORT_SCALE;
+  $('#overlay').innerHTML = `<div class="inner">
+    <h2>${isRest ? 'In Ruhe' : `Minute ${t.slot}`}</h2>
+    <p class="stepcap">${isSens ? 'Frage 1 von 2 · Thermal Sensation' : 'Frage 2 von 2 · Thermal Comfort'}</p>
+    <p class="question">„${isSens ? SENSATION_QUESTION : COMFORT_QUESTION}“</p>
+    <p class="muted" style="text-align:center">Spontan antworten. Nicht vorher auf die Sensor-Kurve schauen.</p>
+    <p id="overdue" class="t-warm" style="text-align:center;font-weight:600"></p>
+    <div class="scale${isSens ? '' : ' one'}">${scale.map(([v, l]) =>
+      `<button data-act="${isSens ? 'rateSens' : 'rateComfort'}" data-value="${v}">${isSens ? `<b>${fmtSigned(v)}</b>` : ''}<span>${l}</span></button>`).join('')}</div>
+    <div class="row" style="margin-top:14px">
+      ${isSens ? '' : '<button data-act="backSens">← Zurück zu Frage 1</button>'}
+      ${isRest ? '<button data-act="closeRating">Später bewerten</button>' : '<button data-act="skipRating">Nicht bewertet (überspringen)</button>'}
+    </div>
+    <p class="src">${SOURCE_TEXT}</p></div>`;
 }
 function closeRating() {
   ratingTarget = null;
   $('#overlay').hidden = true;
   $('#overlay').innerHTML = '';
 }
-function storeRating(value, skipped) {
+function storeRating(sensation, comfort, skipped) {
   if (!ratingTarget) return;
   const r = getRun(ratingTarget.runId);
   const slot = ratingTarget.slot;
+  if (!r) { closeRating(); return; }
   const now = Date.now();
-  const entry = { value: skipped ? null : value, time: now };
+  const entry = { sensation: skipped ? null : sensation, comfort: skipped ? null : comfort, time: now };
   if (skipped) entry.skipped = true;
   if (slot !== 'rest') entry.delay_s = Math.round((now - (r.t0 + slot * 60000)) / 1000);
   r.ratings[slot] = entry;
@@ -661,7 +758,7 @@ function storeRating(value, skipped) {
   closeRating();
   document.title = baseTitle;
   render();
-  toast(skipped ? 'Als „nicht bewertet“ gespeichert.' : `Gespeichert: ${fmtSigned(value)}`);
+  toast(skipped ? 'Als „nicht bewertet“ gespeichert.' : `Gespeichert: Sensation ${fmtSigned(sensation)}, Comfort ${comfortLabel(comfort)}`);
 }
 
 // ---------- Export ----------
@@ -692,45 +789,56 @@ function sortedRuns() {
   return [...state.runs].sort((a, b) => order.indexOf(a.condition) - order.indexOf(b.condition) || (num(a.runNo) ?? 0) - (num(b.runNo) ?? 0));
 }
 function exportRuns() {
-  const header = ['condition', 'run_no', 'date', 'room_temp_start_c', 'room_temp_end_c', 'humidity_pct', 'training', 'clothing',
-    'location', 'sensor_file', 'rest_start', 'rest_end', 'sport_start', 'sport_end', 't0',
-    'feel_rest', ...SLOTS.map((s) => 'feel_' + s), 'status', 'abort_reason', 'outlier', 'outlier_reason', 'notes'];
-  const rows = sortedRuns().map((r) => [r.condition, r.runNo, r.date, numOrText(r.roomTempStart), numOrText(r.roomTempEnd), numOrText(r.humidity),
-    r.training, r.clothing, r.location, r.sensorFile, fmtDateTime(r.restStart), fmtDateTime(r.restEnd),
+  const header = ['condition', 'run_no', 'date', 'time', 'room_temp_start_c', 'room_temp_end_c', 'humidity_pct',
+    'sensor_position', 'clothing', 'training', 'location', 'sensor_file',
+    'sensor_on', 'rest_start', 'rest_end', 'sport_start', 'sport_end', 't0',
+    'sensation_rest', ...SLOTS.map((s) => 'sensation_' + s),
+    'comfort_rest', ...SLOTS.map((s) => 'comfort_' + s),
+    'status', 'abort_reason', 'outlier', 'outlier_reason', 'notes'];
+  const rows = sortedRuns().map((r) => [r.condition, r.runNo, r.date, r.time,
+    numOrText(r.roomTempStart), numOrText(r.roomTempEnd), numOrText(r.humidity),
+    r.sensorPosition, r.clothing, r.training, r.location, r.sensorFile,
+    fmtDateTime(r.sensorOn), fmtDateTime(r.restStart), fmtDateTime(r.restEnd),
     fmtDateTime(r.sportStart), fmtDateTime(r.sportEnd), fmtDateTime(r.t0),
-    r.ratings.rest?.value, ...SLOTS.map((s) => r.ratings[s]?.value), status(r), r.abortReason,
-    r.outlier ? 1 : 0, r.outlierReason, r.notes]);
+    r.ratings.rest?.sensation, ...SLOTS.map((s) => r.ratings[s]?.sensation),
+    r.ratings.rest?.comfort, ...SLOTS.map((s) => r.ratings[s]?.comfort),
+    status(r), r.abortReason, r.outlier ? 1 : 0, r.outlierReason, r.notes]);
   return saveFile(`protokoll_durchlaeufe_${today()}.csv`, toCsv(header, rows), 'text/csv;charset=utf-8');
 }
 function exportRatings() {
-  const header = ['condition', 'run_no', 'date', 'minute', 'feel', 'rated_at', 'delay_s', 'skipped', 'status', 'outlier'];
+  const header = ['condition', 'run_no', 'date', 'minute', 'sensation', 'comfort', 'rated_at', 'delay_s', 'skipped', 'status', 'outlier'];
   const rows = [];
   for (const r of sortedRuns()) {
     for (const s of ['rest', ...SLOTS]) {
       const v = r.ratings[s];
       if (!v) continue;
-      rows.push([r.condition, r.runNo, r.date, s, v.value, fmtDateTime(v.time),
+      rows.push([r.condition, r.runNo, r.date, s, v.sensation, v.comfort, fmtDateTime(v.time),
         v.delay_s ?? '', v.skipped ? 1 : 0, status(r), r.outlier ? 1 : 0]);
     }
   }
   return saveFile(`protokoll_gefuehlswerte_${today()}.csv`, toCsv(header, rows), 'text/csv;charset=utf-8');
 }
+
 // ---------- Excel-Export: xlsx-Datei mit echten (bearbeitbaren) Diagrammen ----------
-// Aufbau wie analyse/excel_export.py: Blatt „Mittelwerte“ und Blatt „Durchläufe“.
-// Die Datei wird ohne Zusatzbibliothek erzeugt (XML-Teile + unkomprimiertes ZIP).
-const XL_SLOTS = ['0', '5', '10', '15', '20', 'rest'];   // Ruhe als letzte Zeile, nicht im Diagramm
+// Vier Blätter: je Skala (Thermal Sensation, Thermal Comfort) „Mittelwerte“ und „Durchläufe“.
+// Aufbau wie analyse/excel_export.py. Die Datei wird ohne Zusatzbibliothek erzeugt (XML-Teile + unkomprimiertes ZIP).
+const XL_SLOTS = ['0', '5', '10', '15', '20', '25', '30', 'rest'];   // Ruhe als letzte Zeile, nicht im Diagramm
+const XL_N = XL_SLOTS.length - 1;                                    // Zeitpunkte im Diagramm (0–30 Min.)
 const XL_COLORS = { kalt: '1F6FD1', angenehm: '1F8F4E', warm: 'CF3A2F' };
-const XL_Y_TITLE = 'Gefühlswert (−3 sehr kalt … +3 sehr heiß)';
 const XL_X_TITLE = 'Zeit nach dem Sport [min]';
-const XL_NOTE = 'Die Diagramme zeigen 0–20 Min. nach dem Sport. Der Ruhewert steht nur in der Tabelle.';
+const XL_NOTE = `Die Diagramme zeigen 0–${MEASURE_MIN} Min. nach dem Sport. Der Ruhewert steht nur in der Tabelle.`;
+const XL_SCALES = [
+  { key: 'sensation', short: 'Sensation', title: 'Thermal Sensation', min: -4, max: 4, yTitle: 'Thermal Sensation (−4 sehr kalt … +4 sehr heiß)' },
+  { key: 'comfort', short: 'Comfort', title: 'Thermal Comfort', min: 0, max: 4, yTitle: 'Thermal Comfort (0 angenehm … 4 extrem unangenehm)' },
+];
 
 // Gültig: abgeschlossen, nicht abgebrochen, nicht als Ausreißer markiert
 function validRunsOf(cond) {
   return state.runs.filter((r) => r.condition === cond && r.finished && !r.aborted && !r.outlier)
     .sort((a, b) => (num(a.runNo) ?? 0) - (num(b.runNo) ?? 0));
 }
-function slotStats(runs, slot) {
-  const values = runs.map((r) => r.ratings[slot]?.value).filter((v) => typeof v === 'number');
+function slotStats(runs, slot, key) {
+  const values = runs.map((r) => r.ratings[slot]?.[key]).filter((v) => typeof v === 'number');
   const n = values.length;
   if (!n) return { mean: null, sd: null, n: 0 };
   const mean = values.reduce((a, b) => a + b, 0) / n;
@@ -747,7 +855,7 @@ function xlCol(index) {            // 0 → A, 25 → Z, 26 → AA
 }
 
 // Tabellenblatt: rows = Zeilen aus Zellen (Text, Zahl oder null); erste Zeile fett
-function xlSheetXml(rows, widths, hasDrawing) {
+function xlSheetXml(rows, widths) {
   let x = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
     '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><cols>';
   widths.forEach((w, i) => { x += `<col min="${i + 1}" max="${i + 1}" width="${w}" customWidth="1"/>`; });
@@ -764,18 +872,17 @@ function xlSheetXml(rows, widths, hasDrawing) {
     });
     x += '</row>';
   });
-  x += '</sheetData>';
-  if (hasDrawing) x += '<drawing r:id="rId1"/>';
-  return x + '</worksheet>';
+  return x + '</sheetData><drawing r:id="rId1"/></worksheet>';
 }
 
 function xlTitleXml(text, size) {
   return `<c:title><c:tx><c:rich><a:bodyPr/><a:p><a:pPr><a:defRPr sz="${size}" b="1"/></a:pPr><a:r><a:rPr lang="de-DE" sz="${size}" b="1"/><a:t>${xmlEsc(text)}</a:t></a:r></a:p></c:rich></c:tx><c:overlay val="0"/></c:title>`;
 }
 
-// Liniendiagramm über die Zeilen 2–6 (0 bis 20 Min.). series: [{ col, name, color, values[5] }]
-function xlChartXml(title, sheetName, cats, series) {
+// Liniendiagramm über die Zeilen 2 bis XL_N + 1 (0 bis 30 Min.). series: [{ col, name, color, values[XL_N] }]
+function xlChartXml(title, sheetName, cats, series, sc) {
   const sheetRef = "'" + sheetName + "'!";
+  const last = XL_N + 1;
   let x = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
     '<c:chartSpace xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">' +
     '<c:chart>' + xlTitleXml(title, 1400) + '<c:autoTitleDeleted val="0"/><c:plotArea><c:layout/><c:lineChart><c:grouping val="standard"/><c:varyColors val="0"/>';
@@ -785,16 +892,16 @@ function xlChartXml(title, sheetName, cats, series) {
       `<c:tx><c:strRef><c:f>${xmlEsc(sheetRef)}$${col}$1</c:f><c:strCache><c:ptCount val="1"/><c:pt idx="0"><c:v>${xmlEsc(s.name)}</c:v></c:pt></c:strCache></c:strRef></c:tx>` +
       `<c:spPr><a:ln w="28575" cap="rnd"><a:solidFill><a:srgbClr val="${s.color}"/></a:solidFill><a:round/></a:ln></c:spPr>` +
       `<c:marker><c:symbol val="circle"/><c:size val="7"/><c:spPr><a:solidFill><a:srgbClr val="${s.color}"/></a:solidFill><a:ln w="9525"><a:solidFill><a:srgbClr val="${s.color}"/></a:solidFill></a:ln></c:spPr></c:marker>` +
-      `<c:cat><c:strRef><c:f>${xmlEsc(sheetRef)}$A$2:$A$6</c:f><c:strCache><c:ptCount val="${cats.length}"/>`;
+      `<c:cat><c:strRef><c:f>${xmlEsc(sheetRef)}$A$2:$A$${last}</c:f><c:strCache><c:ptCount val="${cats.length}"/>`;
     cats.forEach((c, ci) => { x += `<c:pt idx="${ci}"><c:v>${xmlEsc(c)}</c:v></c:pt>`; });
-    x += `</c:strCache></c:strRef></c:cat><c:val><c:numRef><c:f>${xmlEsc(sheetRef)}$${col}$2:$${col}$6</c:f><c:numCache><c:formatCode>General</c:formatCode><c:ptCount val="${s.values.length}"/>`;
+    x += `</c:strCache></c:strRef></c:cat><c:val><c:numRef><c:f>${xmlEsc(sheetRef)}$${col}$2:$${col}$${last}</c:f><c:numCache><c:formatCode>General</c:formatCode><c:ptCount val="${s.values.length}"/>`;
     s.values.forEach((v, vi) => { if (v !== null && v !== undefined) x += `<c:pt idx="${vi}"><c:v>${v}</c:v></c:pt>`; });
     x += '</c:numCache></c:numRef></c:val><c:smooth val="0"/></c:ser>';
   });
   x += '<c:marker val="1"/><c:axId val="10"/><c:axId val="100"/></c:lineChart>' +
     '<c:catAx><c:axId val="10"/><c:scaling><c:orientation val="minMax"/></c:scaling><c:delete val="0"/><c:axPos val="b"/>' + xlTitleXml(XL_X_TITLE, 1000) +
     '<c:numFmt formatCode="General" sourceLinked="0"/><c:majorTickMark val="none"/><c:minorTickMark val="none"/><c:tickLblPos val="low"/><c:crossAx val="100"/><c:crosses val="autoZero"/><c:auto val="1"/><c:lblAlgn val="ctr"/><c:lblOffset val="100"/><c:noMultiLvlLbl val="0"/></c:catAx>' +
-    '<c:valAx><c:axId val="100"/><c:scaling><c:orientation val="minMax"/><c:max val="3"/><c:min val="-3"/></c:scaling><c:delete val="0"/><c:axPos val="l"/><c:majorGridlines/>' + xlTitleXml(XL_Y_TITLE, 1000) +
+    `<c:valAx><c:axId val="100"/><c:scaling><c:orientation val="minMax"/><c:max val="${sc.max}"/><c:min val="${sc.min}"/></c:scaling><c:delete val="0"/><c:axPos val="l"/><c:majorGridlines/>` + xlTitleXml(sc.yTitle, 1000) +
     '<c:numFmt formatCode="General" sourceLinked="0"/><c:majorTickMark val="none"/><c:minorTickMark val="none"/><c:tickLblPos val="nextTo"/><c:crossAx val="10"/><c:crosses val="autoZero"/><c:crossBetween val="between"/><c:majorUnit val="1"/></c:valAx>' +
     '</c:plotArea><c:legend><c:legendPos val="b"/><c:overlay val="0"/></c:legend><c:plotVisOnly val="1"/><c:dispBlanksAs val="gap"/></c:chart></c:chartSpace>';
   return x;
@@ -826,54 +933,81 @@ function buildXlsxParts() {
   const valid = {}; conds.forEach((c) => { valid[c] = validRunsOf(c); });
   if (!conds.some((c) => valid[c].length)) return null;
   const labels = conds.map((c) => CONDITIONS[c].label);
-  const cats = XL_SLOTS.slice(0, 5).map(xlSlotLabel);
-  const charts = [];
+  const cats = XL_SLOTS.slice(0, XL_N).map(xlSlotLabel);
+  const nText = 'Anzahl gültiger Durchläufe: ' + conds.map((c) => `${CONDITIONS[c].label} n = ${valid[c].length}`).join(', ');
+  const sheets = [];   // { name, rows, charts: [{ xml, row }] }
 
-  // Blatt 1: Mittelwerte
-  const stats = XL_SLOTS.map((slot) => conds.map((c) => slotStats(valid[c], slot)));
-  const rows1 = [['Zeitpunkt', ...labels, ...labels.map((l) => l + ' SD'), ...labels.map((l) => l + ' n')]];
-  XL_SLOTS.forEach((slot, si) => {
-    rows1.push([xlSlotLabel(slot), ...stats[si].map((s) => round2(s.mean)), ...stats[si].map((s) => round2(s.sd)), ...stats[si].map((s) => s.n)]);
-  });
-  rows1.push([]);
-  rows1.push(['Anzahl gültiger Durchläufe: ' + conds.map((c) => `${CONDITIONS[c].label} n = ${valid[c].length}`).join(', ')]);
-  rows1.push([XL_NOTE]);
-  charts.push(xlChartXml('Gefühltes Warm/Kalt nach dem Sport (Mittelwerte)', 'Mittelwerte', cats,
-    conds.map((c, ci) => ({ col: ci + 1, name: labels[ci], color: XL_COLORS[c], values: stats.slice(0, 5).map((row) => round2(row[ci].mean)) }))));
-  const anchors1 = [{ row: 11, rel: 1 }];
+  XL_SCALES.forEach((sc) => {
+    // Blatt „Mittelwerte“
+    const stats = XL_SLOTS.map((slot) => conds.map((c) => slotStats(valid[c], slot, sc.key)));
+    const rows1 = [['Zeitpunkt', ...labels, ...labels.map((l) => l + ' SD'), ...labels.map((l) => l + ' n')]];
+    XL_SLOTS.forEach((slot, si) => {
+      rows1.push([xlSlotLabel(slot), ...stats[si].map((v) => round2(v.mean)), ...stats[si].map((v) => round2(v.sd)), ...stats[si].map((v) => v.n)]);
+    });
+    rows1.push([]);
+    rows1.push([nText]);
+    rows1.push([XL_NOTE]);
+    rows1.push([SOURCE_TEXT]);
+    const name1 = `${sc.short} Mittelwerte`;
+    const chart1 = xlChartXml(`${sc.title}: Mittelwerte`, name1, cats,
+      conds.map((c, ci) => ({ col: ci + 1, name: labels[ci], color: XL_COLORS[c], values: stats.slice(0, XL_N).map((row) => round2(row[ci].mean)) })), sc);
+    sheets.push({ name: name1, rows: rows1, charts: [{ xml: chart1, row: rows1.length + 1 }] });
 
-  // Blatt 2: einzelne Durchläufe, ein Diagramm pro Bedingung
-  const columns = [];
-  conds.forEach((c) => valid[c].forEach((r) => columns.push({ cond: c, name: `${CONDITIONS[c].label} Nr. ${r.runNo}`,
-    values: XL_SLOTS.map((slot) => { const v = r.ratings[slot]?.value; return typeof v === 'number' ? v : null; }) })));
-  const rows2 = [['Zeitpunkt', ...columns.map((col) => col.name)]];
-  XL_SLOTS.forEach((slot, si) => rows2.push([xlSlotLabel(slot), ...columns.map((col) => col.values[si])]));
-  rows2.push([]);
-  rows2.push([XL_NOTE]);
-  const anchors2 = [];
-  conds.forEach((c) => {
-    const series = [];
-    columns.forEach((col, i) => { if (col.cond === c) series.push({ col: i + 1, name: col.name, color: XL_COLORS[c], values: col.values.slice(0, 5) }); });
-    if (!series.length) return;
-    charts.push(xlChartXml(`${CONDITIONS[c].label}: einzelne Durchläufe (n = ${series.length})`, 'Durchläufe', cats, series));
-    anchors2.push({ row: 10 + anchors2.length * 24, rel: anchors2.length + 1 });
+    // Blatt „Durchläufe“: eine Spalte pro Durchlauf, ein Diagramm pro Bedingung
+    const columns = [];
+    conds.forEach((c) => valid[c].forEach((r) => columns.push({ cond: c, name: `${CONDITIONS[c].label} Nr. ${r.runNo}`,
+      values: XL_SLOTS.map((slot) => { const v = r.ratings[slot]?.[sc.key]; return typeof v === 'number' ? v : null; }) })));
+    const rows2 = [['Zeitpunkt', ...columns.map((col) => col.name)]];
+    XL_SLOTS.forEach((slot, si) => rows2.push([xlSlotLabel(slot), ...columns.map((col) => col.values[si])]));
+    rows2.push([]);
+    rows2.push([XL_NOTE]);
+    rows2.push([SOURCE_TEXT]);
+    const name2 = `${sc.short} Durchläufe`;
+    const charts2 = [];
+    conds.forEach((c) => {
+      const series = [];
+      columns.forEach((col, i) => { if (col.cond === c) series.push({ col: i + 1, name: col.name, color: XL_COLORS[c], values: col.values.slice(0, XL_N) }); });
+      if (!series.length) return;
+      charts2.push({ xml: xlChartXml(`${sc.title}: ${CONDITIONS[c].label}, einzelne Durchläufe (n = ${series.length})`, name2, cats, series, sc),
+        row: rows2.length + 1 + charts2.length * 24 });
+    });
+    sheets.push({ name: name2, rows: rows2, charts: charts2 });
   });
 
   const main = 'application/vnd.openxmlformats-officedocument.';
+  const ns = 'http://schemas.openxmlformats.org/spreadsheetml/2006/main';
+  const parts = [];
+  const chartParts = [];
+  let chartNo = 0;
+  sheets.forEach((sh, si) => {
+    const n = si + 1;
+    const anchors = []; const rels = [];
+    sh.charts.forEach((ch, ci) => {
+      chartNo++;
+      chartParts.push([`xl/charts/chart${chartNo}.xml`, ch.xml]);
+      anchors.push({ row: ch.row, rel: ci + 1 });
+      rels.push(['chart', `../charts/chart${chartNo}.xml`]);
+    });
+    const widths = sh.rows[0].map((cell) => Math.max(12, String(cell).length + 3));
+    parts.push([`xl/worksheets/sheet${n}.xml`, xlSheetXml(sh.rows, widths)]);
+    parts.push([`xl/worksheets/_rels/sheet${n}.xml.rels`, xlRelsXml([['drawing', `../drawings/drawing${n}.xml`]])]);
+    parts.push([`xl/drawings/drawing${n}.xml`, xlDrawingXml(anchors)]);
+    parts.push([`xl/drawings/_rels/drawing${n}.xml.rels`, xlRelsXml(rels)]);
+  });
+
   let types = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">' +
     '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/>' +
     `<Override PartName="/xl/workbook.xml" ContentType="${main}spreadsheetml.sheet.main+xml"/>` +
-    `<Override PartName="/xl/styles.xml" ContentType="${main}spreadsheetml.styles+xml"/>` +
-    `<Override PartName="/xl/worksheets/sheet1.xml" ContentType="${main}spreadsheetml.worksheet+xml"/>` +
-    `<Override PartName="/xl/worksheets/sheet2.xml" ContentType="${main}spreadsheetml.worksheet+xml"/>` +
-    `<Override PartName="/xl/drawings/drawing1.xml" ContentType="${main}drawing+xml"/>` +
-    `<Override PartName="/xl/drawings/drawing2.xml" ContentType="${main}drawing+xml"/>`;
-  charts.forEach((_, i) => { types += `<Override PartName="/xl/charts/chart${i + 1}.xml" ContentType="${main}drawingml.chart+xml"/>`; });
+    `<Override PartName="/xl/styles.xml" ContentType="${main}spreadsheetml.styles+xml"/>`;
+  sheets.forEach((_, i) => {
+    types += `<Override PartName="/xl/worksheets/sheet${i + 1}.xml" ContentType="${main}spreadsheetml.worksheet+xml"/>` +
+      `<Override PartName="/xl/drawings/drawing${i + 1}.xml" ContentType="${main}drawing+xml"/>`;
+  });
+  chartParts.forEach((_, i) => { types += `<Override PartName="/xl/charts/chart${i + 1}.xml" ContentType="${main}drawingml.chart+xml"/>`; });
   types += '</Types>';
 
-  const ns = 'http://schemas.openxmlformats.org/spreadsheetml/2006/main';
-  const workbook = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="${ns}" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">` +
-    '<sheets><sheet name="Mittelwerte" sheetId="1" r:id="rId1"/><sheet name="Durchläufe" sheetId="2" r:id="rId2"/></sheets></workbook>';
+  const workbook = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="${ns}" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>` +
+    sheets.map((sh, i) => `<sheet name="${xmlEsc(sh.name)}" sheetId="${i + 1}" r:id="rId${i + 1}"/>`).join('') + '</sheets></workbook>';
   const styles = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="${ns}">` +
     '<fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts>' +
     '<fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills>' +
@@ -881,25 +1015,17 @@ function buildXlsxParts() {
     '<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>' +
     '<cellXfs count="2"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/></cellXfs>' +
     '<cellStyles count="1"><cellStyle name="Standard" xfId="0" builtinId="0"/></cellStyles></styleSheet>';
+  const workbookRels = xlRelsXml([...sheets.map((_, i) => ['worksheet', `worksheets/sheet${i + 1}.xml`]), ['styles', 'styles.xml']]);
 
-  const widths = (row) => row.map((cell) => Math.max(12, String(cell).length + 3));
-  const parts = [
+  return [
     ['[Content_Types].xml', types],
     ['_rels/.rels', xlRelsXml([['officeDocument', 'xl/workbook.xml']])],
     ['xl/workbook.xml', workbook],
-    ['xl/_rels/workbook.xml.rels', xlRelsXml([['worksheet', 'worksheets/sheet1.xml'], ['worksheet', 'worksheets/sheet2.xml'], ['styles', 'styles.xml']])],
+    ['xl/_rels/workbook.xml.rels', workbookRels],
     ['xl/styles.xml', styles],
-    ['xl/worksheets/sheet1.xml', xlSheetXml(rows1, widths(rows1[0]), true)],
-    ['xl/worksheets/_rels/sheet1.xml.rels', xlRelsXml([['drawing', '../drawings/drawing1.xml']])],
-    ['xl/worksheets/sheet2.xml', xlSheetXml(rows2, widths(rows2[0]), true)],
-    ['xl/worksheets/_rels/sheet2.xml.rels', xlRelsXml([['drawing', '../drawings/drawing2.xml']])],
-    ['xl/drawings/drawing1.xml', xlDrawingXml(anchors1)],
-    ['xl/drawings/_rels/drawing1.xml.rels', xlRelsXml([['chart', '../charts/chart1.xml']])],
-    ['xl/drawings/drawing2.xml', xlDrawingXml(anchors2)],
-    ['xl/drawings/_rels/drawing2.xml.rels', xlRelsXml(anchors2.map((_, i) => ['chart', `../charts/chart${i + 2}.xml`]))],
+    ...parts,
+    ...chartParts,
   ];
-  charts.forEach((xml, i) => parts.push([`xl/charts/chart${i + 1}.xml`, xml]));
-  return parts;
 }
 
 // ZIP-Datei ohne Kompression („stored“) aus [Pfad, Text]-Paaren
@@ -944,7 +1070,7 @@ function exportXlsx() {
     'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
 }
 function backup() {
-  return saveFile(`protokoll_sicherung_${today()}.json`, JSON.stringify(state, null, 2), 'application/json');
+  return saveFile(`protokoll_sicherung_${today()}.json`, JSON.stringify({ version: DATA_VERSION, runs: state.runs }, null, 2), 'application/json');
 }
 function importBackup(file) {
   const reader = new FileReader();
@@ -952,6 +1078,10 @@ function importBackup(file) {
     try {
       const data = JSON.parse(reader.result);
       if (!data || !Array.isArray(data.runs)) throw new Error('kein gültiges Format');
+      if (data.version !== DATA_VERSION) {
+        toast('Diese Sicherung stammt von der alten Version (Skala −3 … +3) und wird nicht geladen.');
+        return;
+      }
       let added = 0;
       for (const r of data.runs) {
         if (r && r.id && r.condition in CONDITIONS && !getRun(r.id)) { r.ratings = r.ratings || {}; state.runs.push(r); persist(r); added++; }
@@ -970,11 +1100,13 @@ function newRun(cond) {
   const nextNo = same.reduce((m, r) => Math.max(m, num(r.runNo) ?? 0), 0) + 1;
   const r = {
     id: Date.now().toString(36) + Math.random().toString(36).slice(2, 7),
-    condition: cond, runNo: nextNo, date: today(),
+    condition: cond, runNo: nextNo, date: today(), time: nowTime(),
     roomTempStart: '', roomTempEnd: '', humidity: '',
-    training: last ? last.training : '', clothing: last ? last.clothing : '', // gleiche Bedingungen beibehalten
+    // Sensorposition ist immer gleich, Kleidung und Training werden vom letzten Durchlauf übernommen (gleiche Bedingungen)
+    sensorPosition: last && last.sensorPosition ? last.sensorPosition : DEFAULT_SENSOR_POSITION,
+    clothing: last ? last.clothing : '', training: last ? last.training : '',
     location: '', sensorFile: '', notes: '', outlier: false, outlierReason: '',
-    restStart: null, restEnd: null, sportStart: null, sportEnd: null, t0: null,
+    sensorOn: null, restStart: null, restEnd: null, sportStart: null, sportEnd: null, t0: null,
     ratings: {}, finished: false, aborted: false, abortReason: '', abortedAt: null, createdAt: Date.now(),
   };
   state.runs.push(r); persist(r);
@@ -985,9 +1117,13 @@ const actions = {
   home() { view = { name: 'home' }; render(); window.scrollTo(0, 0); },
   open(b) { view = { name: 'run', id: b.dataset.id }; render(); window.scrollTo(0, 0); },
   new(b) { newRun(b.dataset.cond); },
-  async restStart() {
+  sensorOn() {
+    const r = getRun(view.id); r.sensorOn = Date.now(); persist(r); render();
+  },
+  restStart() {
     const r = getRun(view.id);
-    if (num(r.roomTempStart) === null && !(await ask({ title: 'Raumtemperatur Start fehlt', text: 'Trotzdem mit der Ruhemessung beginnen?', ok: 'Trotzdem starten' }))) return;
+    const missing = missingFields(r, REQUIRED_START);
+    if (missing.length) { toast('Pflichtfelder fehlen: ' + missing.join(', ')); return; }
     r.restStart = Date.now(); persist(r); render();
   },
   rateRest() { openRating(view.id, 'rest'); },
@@ -1004,24 +1140,41 @@ const actions = {
   async t0() {
     const r = getRun(view.id);
     const other = recoveryRun();
-    if (other && other.id !== r.id) { toast('Es läuft schon eine Erholungsphase in einem anderen Durchlauf.'); return; }
+    if (other && other.id !== r.id) { toast('Es läuft schon eine Messung in einem anderen Durchlauf.'); return; }
     unlockAudio();   // Ton direkt beim Antippen freischalten
-    const ok = await ask({ title: 'Zeitpunkt 0 bestätigen?', ok: 'Ja, Erholung startet jetzt',
-      text: 'Die 20-Minuten-Erholung beginnt, sobald du bestätigst.\nDu wirst bei 0, 5, 10, 15 und 20 Minuten mit Ton und Vibration erinnert.\nBildschirm anlassen und diese Seite geöffnet lassen.' });
+    const ok = await ask({ title: 'Zeitpunkt 0 bestätigen?', ok: 'Ja, Messung startet jetzt',
+      text: `Die ${MEASURE_MIN}-Minuten-Messung beginnt, sobald du bestätigst.\nDu wirst bei 0, 5, 10, 15, 20, 25 und 30 Minuten mit Ton und Vibration erinnert.\nBildschirm anlassen und diese Seite geöffnet lassen.` });
     if (!ok) return;
     unlockAudio(); requestNotify();
     r.t0 = Date.now(); persist(r); keepAwake(true);
     render(); tick();
   },
-  rate(b) { storeRating(Number(b.dataset.value), false); },
+  rateSens(b) {
+    if (!ratingTarget) return;
+    ratingTarget.sensation = Number(b.dataset.value);
+    ratingTarget.step = 'comfort';
+    renderRating();
+    $('#overlay').scrollTop = 0;
+  },
+  rateComfort(b) {
+    if (!ratingTarget || ratingTarget.sensation === null) return;
+    storeRating(ratingTarget.sensation, Number(b.dataset.value), false);
+  },
+  backSens() {
+    if (!ratingTarget) return;
+    ratingTarget.step = 'sensation';
+    renderRating();
+    $('#overlay').scrollTop = 0;
+  },
   async skipRating() {
-    if (await ask({ title: 'Nicht bewertet?', text: 'Diesen Zeitpunkt als „nicht bewertet“ speichern? Das lässt sich nicht rückgängig machen.', ok: 'Als nicht bewertet speichern', danger: true })) storeRating(null, true);
+    if (await ask({ title: 'Nicht bewertet?', text: 'Diesen Zeitpunkt als „nicht bewertet“ speichern? Das lässt sich nicht rückgängig machen.', ok: 'Als nicht bewertet speichern', danger: true })) storeRating(null, null, true);
   },
   closeRating() { closeRating(); },
   testSound() { unlockAudio(); beep(); vibrate(300); },
-  async finish() {
+  finish() {
     const r = getRun(view.id);
-    if (num(r.roomTempEnd) === null && !(await ask({ title: 'Raumtemperatur Ende fehlt', text: 'Trotzdem abschließen?', ok: 'Abschließen' }))) return;
+    const missing = missingFields(r, [...REQUIRED_START, ...REQUIRED_END]);
+    if (missing.length) { toast('Pflichtfelder fehlen: ' + missing.join(', ')); return; }
     r.finished = true; persist(r); keepAwake(false); render();
     toast('Durchlauf abgeschlossen. Bitte CSV exportieren!');
   },
@@ -1059,6 +1212,7 @@ document.addEventListener('input', (e) => {
   r[key] = e.target.type === 'checkbox' ? e.target.checked : e.target.value;
   if (key === 'condition') { persist(r); render(); return; }
   persist(r, 800);                                          // Tippen zusammenfassen
+  refreshRequired(r);
   if (['roomTempStart', 'roomTempEnd', 'humidity'].includes(key)) { const w = $('#warn'); if (w) w.innerHTML = warnings(r); }
 });
 $('#importFile').addEventListener('change', (e) => {
