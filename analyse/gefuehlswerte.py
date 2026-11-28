@@ -1,20 +1,26 @@
 """
-Auswertung der Gefühlswerte aus der Messprotokoll-App.
+Auswertung der Gefühlswerte aus der Messprotokoll-App (CORE Sensor, 30 Min. Messdauer).
 
 Liest den neuesten Export „protokoll_gefuehlswerte_<datum>.csv“ aus protokolle/
-(jeder Export enthält alle Durchläufe) und erzeugt:
+(jeder Export enthält alle Durchläufe) und wertet beide Skalen nach ISO 10551:2019
+(bereitgestellt von greenTEG) **getrennt** aus:
 
-  abbildungen/gefuehlsverlauf_mittelwert.png   Mittelwert ± Standardabweichung pro Bedingung
-  abbildungen/gefuehlsverlauf_einzeln.png      jeder Durchlauf einzeln, eine Spalte pro Bedingung
-  data/processed/gefuehl_zusammenfassung.csv   Mittelwert, Standardabweichung und n pro Zeitpunkt
-  data/processed/diagramm_mittelwerte.csv      dieselben Werte als Tabelle für Numbers/Excel
+  Thermal Sensation  („Ich fühle mich …“)  −4 sehr kalt … +4 sehr heiß
+  Thermal Comfort    („Ich finde es …“)      0 angenehm … 4 extrem unangenehm
+
+Erzeugt für jede Skala:
+  abbildungen/<skala>_mittelwert.png          Mittelwert ± Standardabweichung pro Bedingung
+  abbildungen/<skala>_einzeln.png             jeder Durchlauf einzeln, eine Spalte pro Bedingung
+  data/processed/diagramm_mittelwerte_<skala>.csv   Tabelle für Numbers/Excel (Semikolon, Dezimalkomma)
+und gemeinsam:
+  data/processed/gefuehl_zusammenfassung.csv  Mittelwert, Standardabweichung und n pro Skala, Bedingung, Zeitpunkt
 
 Abgebrochene, unvollständige und als Ausreißer markierte Durchläufe werden NICHT
 gelöscht, sondern hier ausgeschlossen und in der Konsole mit Grund aufgelistet.
 
 Aufruf (im Hauptordner des Repositorys):
     python analyse/gefuehlswerte.py
-    python analyse/gefuehlswerte.py protokolle/protokoll_gefuehlswerte_2026-11-20.csv
+    python analyse/gefuehlswerte.py protokolle/protokoll_gefuehlswerte_2026-12-01.csv
 """
 
 import sys
@@ -38,10 +44,29 @@ CONDITIONS = {
     "warm": {"label": "Warm", "color": "#cf3a2f"},
 }
 
+# Beide Skalen: Spalte im Export, Beschriftung und Achsenbereich (ymin/ymax auch für Excel)
+SCALES = {
+    "sensation": {
+        "short": "Sensation", "label": "Thermal Sensation",
+        "ylabel": "Thermal Sensation (−4 sehr kalt … +4 sehr heiß)",
+        "ymin": -4, "ymax": 4, "zero_line": True,
+    },
+    "comfort": {
+        "short": "Comfort", "label": "Thermal Comfort",
+        "ylabel": "Thermal Comfort (0 angenehm … 4 extrem unangenehm)",
+        "ymin": 0, "ymax": 4, "zero_line": False,
+    },
+}
+
+SOURCE = "Skala nach ISO 10551:2019, bereitgestellt von greenTEG"
+MEASURE_MIN = 30
+
+# Zeitpunkte: Ruhe vor dem Sport, dann 0 bis 30 Min. nach Zeitpunkt 0
+SLOT_ORDER = ["rest", "0", "5", "10", "15", "20", "25", "30"]
 # Der Ruhewert wird links vom Zeitpunkt 0 gezeichnet
 REST_X = -5
-X_TICKS = [REST_X, 0, 5, 10, 15, 20]
-X_LABELS = ["Ruhe", "0", "5", "10", "15", "20"]
+X_TICKS = [REST_X, 0, 5, 10, 15, 20, 25, 30]
+X_LABELS = ["Ruhe", "0", "5", "10", "15", "20", "25", "30"]
 
 # Bewertungen, die mehr als so viele Sekunden zu spät kamen, werden gemeldet
 LATE_LIMIT_S = 60
@@ -57,7 +82,10 @@ def find_newest_export() -> Path:
 
 def load_ratings(path: Path) -> pd.DataFrame:
     df = pd.read_csv(path, dtype={"minute": str})
-    required = {"condition", "run_no", "minute", "feel", "status", "outlier"}
+    if "feel" in df.columns and "sensation" not in df.columns:
+        sys.exit(f"{path.name} stammt von der alten App-Version (Skala −3 bis +3, 20 Min.). "
+                 "Sie ist mit Thermal Sensation/Comfort nicht vergleichbar und wird nicht ausgewertet.")
+    required = {"condition", "run_no", "minute", "sensation", "comfort", "status", "outlier"}
     missing = required - set(df.columns)
     if missing:
         sys.exit(f"In {path.name} fehlen Spalten: {', '.join(sorted(missing))}")
@@ -84,9 +112,9 @@ def split_valid(df: pd.DataFrame) -> pd.DataFrame:
     excluded_labels = {label for label, _ in excluded}
     valid = df[~df["run_label"].isin(excluded_labels)].copy()
 
-    skipped = valid[valid["feel"].isna()]
+    skipped = valid[valid["sensation"].isna() | valid["comfort"].isna()]
     if not skipped.empty:
-        print("Nicht bewertete Zeitpunkte (fehlen in Mittelwerten):")
+        print("Nicht (vollständig) bewertete Zeitpunkte (fehlen in den Mittelwerten):")
         for _, row in skipped.iterrows():
             print(f"  - {row['run_label']}, Minute {row['minute']}")
 
@@ -99,10 +127,11 @@ def split_valid(df: pd.DataFrame) -> pd.DataFrame:
     return valid
 
 
-def summarize(valid: pd.DataFrame) -> pd.DataFrame:
-    rated = valid.dropna(subset=["feel"])
+def summarize(valid: pd.DataFrame, column: str) -> pd.DataFrame:
+    """Mittelwert, Standardabweichung und n pro Bedingung und Zeitpunkt für eine Skala."""
+    rated = valid.dropna(subset=[column])
     summary = (
-        rated.groupby(["condition", "minute", "x"])["feel"]
+        rated.groupby(["condition", "minute", "x"])[column]
         .agg(mean="mean", std="std", n="count")
         .reset_index()
         .sort_values(["condition", "x"])
@@ -115,40 +144,44 @@ def summarize(valid: pd.DataFrame) -> pd.DataFrame:
 def write_chart_table(summary: pd.DataFrame, out: Path) -> None:
     """Tabelle für ein Diagramm in Numbers/Excel (deutsches Format: Semikolon, Dezimalkomma).
 
-    Zeilen: Ruhe, 0 … 20 Min. Spalten: Mittelwert je Bedingung, dann SD und n.
+    Zeilen: Ruhe, 0 … 30 Min. Spalten: Mittelwert je Bedingung, dann SD und n.
     """
-    order = ["rest", "0", "5", "10", "15", "20"]
-    table = pd.DataFrame({"Zeitpunkt": ["Ruhe" if m == "rest" else f"{m} Min." for m in order]})
+    table = pd.DataFrame({"Zeitpunkt": ["Ruhe" if m == "rest" else f"{m} Min." for m in SLOT_ORDER]})
     by_condition = {key: summary[summary["condition"] == key].set_index("minute") for key in CONDITIONS}
     for column, suffix in (("mean", ""), ("std", " SD"), ("n", " n")):
         for key, cfg in CONDITIONS.items():
             values = by_condition[key][column]
-            table[cfg["label"] + suffix] = [values.get(m) for m in order]
+            table[cfg["label"] + suffix] = [values.get(m) for m in SLOT_ORDER]
     for cfg in CONDITIONS.values():
         table[cfg["label"] + " n"] = table[cfg["label"] + " n"].fillna(0).astype(int)
     table.to_csv(out, sep=";", decimal=",", index=False, encoding="utf-8-sig")
 
 
-def style_axis(ax) -> None:
+def style_axis(ax, scale: dict) -> None:
     ax.set_xticks(X_TICKS)
     ax.set_xticklabels(X_LABELS)
-    ax.set_xlim(REST_X - 2, 22)
-    ax.set_ylim(-3.4, 3.4)
-    ax.set_yticks(range(-3, 4))
-    ax.axhline(0, color="#999999", linewidth=0.8)
-    ax.axvline((REST_X + 0) / 2, color="#cccccc", linewidth=0.8, linestyle=":")
+    ax.set_xlim(REST_X - 2, MEASURE_MIN + 2)
+    ax.set_ylim(scale["ymin"] - 0.4, scale["ymax"] + 0.4)
+    ax.set_yticks(range(scale["ymin"], scale["ymax"] + 1))
+    if scale["zero_line"]:
+        ax.axhline(0, color="#999999", linewidth=0.8)
+    ax.axvline(REST_X / 2, color="#cccccc", linewidth=0.8, linestyle=":")
     ax.grid(axis="y", color="#eeeeee")
     ax.set_xlabel("Zeit nach dem Sport [min]")
 
 
-def plot_mean(summary: pd.DataFrame, valid: pd.DataFrame, out: Path) -> None:
+def add_source(fig) -> None:
+    fig.text(0.99, 0.008, SOURCE, ha="right", va="bottom", fontsize=7, color="#777777")
+
+
+def plot_mean(summary: pd.DataFrame, valid: pd.DataFrame, scale: dict, out: Path) -> None:
     fig, ax = plt.subplots(figsize=(8, 5), dpi=150)
     for key, cfg in CONDITIONS.items():
         data = summary[summary["condition"] == key]
         if data.empty:
             continue
         n_runs = valid[valid["condition"] == key]["run_label"].nunique()
-        # Ruhe (vor dem Sport) als eigener Punkt, Erholung (0–20 Min.) als Linie
+        # Ruhe (vor dem Sport) als eigener Punkt, Messphase (0–30 Min.) als Linie
         rest = data[data["x"] == REST_X]
         recovery = data[data["x"] >= 0]
         std = recovery["std"].fillna(0)
@@ -158,31 +191,33 @@ def plot_mean(summary: pd.DataFrame, valid: pd.DataFrame, out: Path) -> None:
                         color=cfg["color"], alpha=0.15, linewidth=0)
         ax.errorbar(rest["x"], rest["mean"], yerr=rest["std"].fillna(0), fmt="o",
                     color=cfg["color"], capsize=4)
-    style_axis(ax)
-    ax.set_ylabel("Gefühlswert (−3 sehr kalt … +3 sehr heiß)")
-    ax.set_title("Gefühltes Warm/Kalt nach dem Sport\nMittelwert ± Standardabweichung")
-    # Legende unter dem Diagramm, damit sie keine Werte bei +3 verdeckt
+    style_axis(ax, scale)
+    ax.set_ylabel(scale["ylabel"])
+    ax.set_title(f"{scale['label']} nach dem Sport\nMittelwert ± Standardabweichung")
+    # Legende unter dem Diagramm, damit sie keine Werte am Rand verdeckt
     ax.legend(loc="upper center", bbox_to_anchor=(0.5, -0.14), ncol=3, frameon=False)
-    fig.tight_layout()
+    fig.tight_layout(rect=(0, 0.03, 1, 1))
+    add_source(fig)
     fig.savefig(out)
     plt.close(fig)
 
 
-def plot_single_runs(valid: pd.DataFrame, out: Path) -> None:
+def plot_single_runs(valid: pd.DataFrame, column: str, scale: dict, out: Path) -> None:
     fig, axes = plt.subplots(1, len(CONDITIONS), figsize=(12, 4.2), dpi=150, sharey=True)
     for ax, (key, cfg) in zip(axes, CONDITIONS.items()):
-        data = valid[(valid["condition"] == key)].dropna(subset=["feel"])
+        data = valid[(valid["condition"] == key)].dropna(subset=[column])
         for label, run in data.groupby("run_label"):
             run = run.sort_values("x")
             recovery = run[run["x"] >= 0]
             rest = run[run["x"] == REST_X]
-            ax.plot(recovery["x"], recovery["feel"], marker="o", color=cfg["color"], alpha=0.75, linewidth=1.5)
-            ax.plot(rest["x"], rest["feel"], marker="o", linestyle="none", color=cfg["color"], alpha=0.75)
-        style_axis(ax)
+            ax.plot(recovery["x"], recovery[column], marker="o", color=cfg["color"], alpha=0.75, linewidth=1.5)
+            ax.plot(rest["x"], rest[column], marker="o", linestyle="none", color=cfg["color"], alpha=0.75)
+        style_axis(ax, scale)
         ax.set_title(f"{cfg['label']} (n = {data['run_label'].nunique()})", color=cfg["color"])
-    axes[0].set_ylabel("Gefühlswert (−3 … +3)")
-    fig.suptitle("Gefühlswerte aller gültigen Durchläufe")
-    fig.tight_layout()
+    axes[0].set_ylabel(scale["ylabel"])
+    fig.suptitle(f"{scale['label']}: alle gültigen Durchläufe")
+    fig.tight_layout(rect=(0, 0.03, 1, 1))
+    add_source(fig)
     fig.savefig(out)
     plt.close(fig)
 
@@ -192,28 +227,32 @@ def main() -> None:
     print(f"Lese {path}")
     df = load_ratings(path)
     valid = split_valid(df)
-    if valid.dropna(subset=["feel"]).empty:
+    if valid.dropna(subset=["sensation", "comfort"], how="all").empty:
         sys.exit("Keine gültigen Bewertungen vorhanden.")
 
     FIGURE_DIR.mkdir(exist_ok=True)
     PROCESSED_DIR.mkdir(parents=True, exist_ok=True)
 
-    summary = summarize(valid)
+    all_summaries = []
+    for name, scale in SCALES.items():
+        summary = summarize(valid, name)
+        all_summaries.append(summary.drop(columns="x").assign(scale=name)[["scale", "condition", "minute", "mean", "std", "n"]])
+
+        chart_out = PROCESSED_DIR / f"diagramm_mittelwerte_{name}.csv"
+        write_chart_table(summary, chart_out)
+        print(f"[{scale['label']}] Tabelle für Numbers/Excel: {chart_out.relative_to(ROOT)}")
+
+        mean_out = FIGURE_DIR / f"{name}_mittelwert.png"
+        plot_mean(summary, valid, scale, mean_out)
+        print(f"[{scale['label']}] Diagramm: {mean_out.relative_to(ROOT)}")
+
+        single_out = FIGURE_DIR / f"{name}_einzeln.png"
+        plot_single_runs(valid, name, scale, single_out)
+        print(f"[{scale['label']}] Diagramm: {single_out.relative_to(ROOT)}")
+
     summary_out = PROCESSED_DIR / "gefuehl_zusammenfassung.csv"
-    summary.drop(columns="x").to_csv(summary_out, index=False)
-    print(f"Tabelle gespeichert: {summary_out.relative_to(ROOT)}")
-
-    chart_out = PROCESSED_DIR / "diagramm_mittelwerte.csv"
-    write_chart_table(summary, chart_out)
-    print(f"Tabelle für Numbers/Excel gespeichert: {chart_out.relative_to(ROOT)}")
-
-    mean_out = FIGURE_DIR / "gefuehlsverlauf_mittelwert.png"
-    plot_mean(summary, valid, mean_out)
-    print(f"Diagramm gespeichert: {mean_out.relative_to(ROOT)}")
-
-    single_out = FIGURE_DIR / "gefuehlsverlauf_einzeln.png"
-    plot_single_runs(valid, single_out)
-    print(f"Diagramm gespeichert: {single_out.relative_to(ROOT)}")
+    pd.concat(all_summaries).to_csv(summary_out, index=False)
+    print(f"Zusammenfassung gespeichert: {summary_out.relative_to(ROOT)}")
 
 
 if __name__ == "__main__":

@@ -3,10 +3,22 @@ import SwiftUI
 // MARK: - Konstanten (gleich wie in der Web-App app/index.html)
 
 /// Bewertungszeitpunkte in Minuten nach Zeitpunkt 0
-let ratingSlots = [0, 5, 10, 15, 20]
+let ratingSlots = [0, 5, 10, 15, 20, 25, 30]
+/// Messdauer nach Zeitpunkt 0 in Minuten
+let measureMinutes = 30
+/// Die ersten Minuten nach dem Anlegen des Sensors werden bei der Auswertung verworfen
+let settleMinutes = 5
+/// Der Sensor wird ca. so viele Minuten vor dem Versuch angelegt
+let sensorLeadMinutes = 15
 /// Mindestanzahl Durchläufe pro Bedingung
 let targetRuns = 3
-let ratingQuestion = "Wie warm oder kalt fühlt sich mein ganzer Körper gerade an?"
+/// Sensorposition: immer gleich
+let defaultSensorPosition = "links, etwas seitlich unterhalb der Brust"
+/// Version der Sicherungsdatei (Version 1 war die alte Skala −3 … +3)
+let dataVersion = 2
+let sourceText = "Skalen nach ISO 10551:2019, bereitgestellt von greenTEG"
+let sensationQuestion = "Ich fühle mich …"
+let comfortQuestion = "Ich finde es …"
 
 struct FeelingOption: Identifiable {
     let value: Int
@@ -14,15 +26,97 @@ struct FeelingOption: Identifiable {
     var id: Int { value }
 }
 
-let feelingScale: [FeelingOption] = [
-    FeelingOption(value: 3, label: "sehr heiß"),
+/// Thermal Sensation (ISO 10551:2019), 9 Stufen
+let sensationScale: [FeelingOption] = [
+    FeelingOption(value: 4, label: "sehr heiß"),
+    FeelingOption(value: 3, label: "heiß"),
     FeelingOption(value: 2, label: "warm"),
-    FeelingOption(value: 1, label: "etwas warm"),
+    FeelingOption(value: 1, label: "leicht warm"),
     FeelingOption(value: 0, label: "neutral"),
-    FeelingOption(value: -1, label: "etwas kalt"),
-    FeelingOption(value: -2, label: "kalt"),
-    FeelingOption(value: -3, label: "sehr kalt"),
+    FeelingOption(value: -1, label: "leicht kühl"),
+    FeelingOption(value: -2, label: "kühl"),
+    FeelingOption(value: -3, label: "kalt"),
+    FeelingOption(value: -4, label: "sehr kalt"),
 ]
+
+/// Thermal Comfort (ISO 10551:2019), 5 Stufen. Kodierung: höher = unangenehmer
+let comfortScale: [FeelingOption] = [
+    FeelingOption(value: 0, label: "angenehm"),
+    FeelingOption(value: 1, label: "leicht unangenehm"),
+    FeelingOption(value: 2, label: "unangenehm"),
+    FeelingOption(value: 3, label: "sehr unangenehm"),
+    FeelingOption(value: 4, label: "extrem unangenehm"),
+]
+
+/// Die beiden Gefühlsskalen. Sie werden immer getrennt erfasst und ausgewertet.
+enum ScaleKind: String, CaseIterable, Identifiable {
+    case sensation, comfort
+
+    var id: String { rawValue }
+
+    /// Kurzname für Reiter und Excel-Blätter
+    var short: String {
+        switch self {
+        case .sensation: return "Sensation"
+        case .comfort: return "Comfort"
+        }
+    }
+
+    var title: String {
+        switch self {
+        case .sensation: return "Thermal Sensation"
+        case .comfort: return "Thermal Comfort"
+        }
+    }
+
+    var question: String {
+        switch self {
+        case .sensation: return sensationQuestion
+        case .comfort: return comfortQuestion
+        }
+    }
+
+    var options: [FeelingOption] {
+        switch self {
+        case .sensation: return sensationScale
+        case .comfort: return comfortScale
+        }
+    }
+
+    var minValue: Int {
+        switch self {
+        case .sensation: return -4
+        case .comfort: return 0
+        }
+    }
+
+    var maxValue: Int { 4 }
+
+    /// Beschriftung der y-Achse
+    var yTitle: String {
+        switch self {
+        case .sensation: return "Thermal Sensation (−4 sehr kalt … +4 sehr heiß)"
+        case .comfort: return "Thermal Comfort (0 angenehm … 4 extrem unangenehm)"
+        }
+    }
+
+    /// Wert dieser Skala aus einer Bewertung
+    func value(of r: Rating?) -> Int? {
+        switch self {
+        case .sensation: return r?.sensation
+        case .comfort: return r?.comfort
+        }
+    }
+
+    /// Text zu einem Wert, z. B. 2 → „warm“
+    func label(for v: Int?) -> String {
+        guard let v = v else { return "–" }
+        for option in options where option.value == v {
+            return option.label
+        }
+        return "–"
+    }
+}
 
 // MARK: - Bedingungen
 
@@ -41,9 +135,9 @@ enum Condition: String, Codable, CaseIterable, Identifiable {
 
     var target: String {
         switch self {
-        case .kalt: return "10–12 °C"
-        case .angenehm: return "21–22 °C"
-        case .warm: return "25–28 °C"
+        case .kalt: return "ca. 10–12 °C"
+        case .angenehm: return "ca. 21–22 °C"
+        case .warm: return "ca. 30 °C"
         }
     }
 
@@ -51,7 +145,7 @@ enum Condition: String, Codable, CaseIterable, Identifiable {
         switch self {
         case .kalt: return 10
         case .angenehm: return 21
-        case .warm: return 25
+        case .warm: return 30
         }
     }
 
@@ -59,7 +153,7 @@ enum Condition: String, Codable, CaseIterable, Identifiable {
         switch self {
         case .kalt: return 12
         case .angenehm: return 22
-        case .warm: return 28
+        case .warm: return 30
         }
     }
 
@@ -74,7 +168,7 @@ enum Condition: String, Codable, CaseIterable, Identifiable {
 }
 
 enum Phase {
-    case setup, rest, afterRest, sport, ready, recovery, done, aborted
+    case setup, sensor, rest, afterRest, sport, ready, recovery, done, aborted
 }
 
 // MARK: - Datenmodell
@@ -82,15 +176,25 @@ enum Phase {
 // damit JSON-Sicherungen zwischen Web-App und iOS-App austauschbar sind.
 
 struct Rating: Codable, Equatable {
-    var value: Int?
+    /// Thermal Sensation, −4 … +4
+    var sensation: Int?
+    /// Thermal Comfort, 0 (angenehm) … 4 (extrem unangenehm)
+    var comfort: Int?
     var time: Double
     var skipped: Bool?
     var delayS: Int?
 
     enum CodingKeys: String, CodingKey {
-        case value, time, skipped
+        case sensation, comfort, time, skipped
         case delayS = "delay_s"
     }
+}
+
+/// Eine Zeile der Pflichtfeld-Liste
+struct ChecklistItem: Identifiable {
+    let label: String
+    let ok: Bool
+    var id: String { label }
 }
 
 struct Run: Codable, Identifiable, Equatable {
@@ -98,9 +202,12 @@ struct Run: Codable, Identifiable, Equatable {
     var condition: Condition
     var runNo: String
     var date: String
+    /// Uhrzeit des Versuchs, „HH:mm“
+    var time: String = ""
     var roomTempStart: String = ""
     var roomTempEnd: String = ""
     var humidity: String = ""
+    var sensorPosition: String = ""
     var training: String = ""
     var clothing: String = ""
     var location: String = ""
@@ -108,12 +215,14 @@ struct Run: Codable, Identifiable, Equatable {
     var notes: String = ""
     var outlier: Bool = false
     var outlierReason: String = ""
+    /// Zeitpunkt, an dem der Sensor angelegt wurde (die ersten ca. 5 Min. werden bei der Auswertung verworfen)
+    var sensorOn: Double? = nil
     var restStart: Double? = nil
     var restEnd: Double? = nil
     var sportStart: Double? = nil
     var sportEnd: Double? = nil
     var t0: Double? = nil
-    /// Schlüssel: "rest", "0", "5", "10", "15", "20"
+    /// Schlüssel: "rest", "0", "5", "10", "15", "20", "25", "30"
     var ratings: [String: Rating] = [:]
     var finished: Bool = false
     var aborted: Bool = false
@@ -122,9 +231,10 @@ struct Run: Codable, Identifiable, Equatable {
     var createdAt: Double
 
     enum CodingKeys: String, CodingKey {
-        case id, condition, runNo, date, roomTempStart, roomTempEnd, humidity, training, clothing,
-             location, sensorFile, notes, outlier, outlierReason, restStart, restEnd, sportStart,
-             sportEnd, t0, ratings, finished, aborted, abortReason, abortedAt, createdAt
+        case id, condition, runNo, date, time, roomTempStart, roomTempEnd, humidity, sensorPosition,
+             training, clothing, location, sensorFile, notes, outlier, outlierReason, sensorOn,
+             restStart, restEnd, sportStart, sportEnd, t0, ratings, finished, aborted, abortReason,
+             abortedAt, createdAt
     }
 
     var phase: Phase {
@@ -135,11 +245,12 @@ struct Run: Codable, Identifiable, Equatable {
         if sportEnd != nil { return .ready }
         if restStart != nil && restEnd == nil { return .rest }
         if restEnd != nil { return .afterRest }
+        if sensorOn != nil { return .sensor }
         return .setup
     }
 
     var isActive: Bool {
-        [Phase.rest, .afterRest, .sport, .ready, .recovery].contains(phase)
+        [Phase.sensor, .rest, .afterRest, .sport, .ready, .recovery].contains(phase)
     }
 
     var status: String {
@@ -161,9 +272,11 @@ extension Run {
         condition = try c.decode(Condition.self, forKey: .condition)
         runNo = Run.flexString(c, .runNo)
         date = Run.flexString(c, .date)
+        time = Run.flexString(c, .time)
         roomTempStart = Run.flexString(c, .roomTempStart)
         roomTempEnd = Run.flexString(c, .roomTempEnd)
         humidity = Run.flexString(c, .humidity)
+        sensorPosition = Run.flexString(c, .sensorPosition)
         training = Run.flexString(c, .training)
         clothing = Run.flexString(c, .clothing)
         location = Run.flexString(c, .location)
@@ -171,6 +284,7 @@ extension Run {
         notes = Run.flexString(c, .notes)
         outlier = (try? c.decodeIfPresent(Bool.self, forKey: .outlier)) ?? false
         outlierReason = Run.flexString(c, .outlierReason)
+        sensorOn = try? c.decodeIfPresent(Double.self, forKey: .sensorOn)
         restStart = try? c.decodeIfPresent(Double.self, forKey: .restStart)
         restEnd = try? c.decodeIfPresent(Double.self, forKey: .restEnd)
         sportStart = try? c.decodeIfPresent(Double.self, forKey: .sportStart)
@@ -194,7 +308,53 @@ extension Run {
 
 /// Format der JSON-Sicherung (gleich wie in der Web-App)
 struct Backup: Codable {
+    var version: Int
     var runs: [Run]
+
+    enum CodingKeys: String, CodingKey {
+        case version, runs
+    }
+
+    init(runs: [Run]) {
+        self.version = dataVersion
+        self.runs = runs
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        // Dateien ohne Versionsangabe stammen von der alten App (Version 1)
+        version = (try? c.decodeIfPresent(Int.self, forKey: .version)) ?? 1
+        runs = try c.decode([Run].self, forKey: .runs)
+    }
+}
+
+// MARK: - Pflichtfelder
+
+private func isFilled(_ s: String) -> Bool {
+    !s.trimmingCharacters(in: .whitespaces).isEmpty
+}
+
+extension Run {
+    /// Pflichtfelder vor der Ruhemessung
+    var startChecklist: [ChecklistItem] {
+        [
+            ChecklistItem(label: "Durchlauf-Nr.", ok: parseNumber(runNo) != nil),
+            ChecklistItem(label: "Datum", ok: isFilled(date)),
+            ChecklistItem(label: "Uhrzeit", ok: isFilled(time)),
+            ChecklistItem(label: "Sensorposition", ok: isFilled(sensorPosition)),
+            ChecklistItem(label: "Kleidung", ok: isFilled(clothing)),
+            ChecklistItem(label: "Raumtemperatur Start", ok: parseNumber(roomTempStart) != nil),
+            ChecklistItem(label: "Luftfeuchtigkeit", ok: parseNumber(humidity) != nil),
+        ]
+    }
+
+    /// Pflichtfeld zum Abschließen
+    var endChecklist: [ChecklistItem] {
+        [ChecklistItem(label: "Raumtemperatur Ende", ok: parseNumber(roomTempEnd) != nil)]
+    }
+
+    var startComplete: Bool { startChecklist.allSatisfy { $0.ok } }
+    var endComplete: Bool { endChecklist.allSatisfy { $0.ok } }
 }
 
 // MARK: - Hilfsfunktionen
@@ -212,6 +372,7 @@ enum Fmt {
         return f
     }
     static let time = make("HH:mm:ss")
+    static let clock = make("HH:mm")
     static let dateTime = make("yyyy-MM-dd HH:mm:ss")
     static let day = make("yyyy-MM-dd")
 }
@@ -248,10 +409,11 @@ func parseNumber(_ s: String) -> Double? {
     return Double(cleaned)
 }
 
-func ratingText(_ r: Rating?) -> String {
+/// Thermal Sensation einer Bewertung als Text („+2“, „×“ bei übersprungen, „–“ wenn nicht vorhanden)
+func sensationText(_ r: Rating?) -> String {
     guard let r = r else { return "–" }
     if r.skipped == true { return "×" }
-    return signedText(r.value)
+    return signedText(r.sensation)
 }
 
 struct Warning: Hashable {
@@ -270,10 +432,10 @@ func warnings(for r: Run) -> [Warning] {
         }
     }
     if let h = parseNumber(r.humidity), h < 0 || h > 100 {
-        out.append(Warning(text: "Luftfeuchte muss zwischen 0 und 100 % liegen.", danger: false))
+        out.append(Warning(text: "Luftfeuchtigkeit muss zwischen 0 und 100 % liegen.", danger: false))
     }
     if r.condition == .warm {
-        out.append(Warning(text: "Warm selbst erzeugen (Heizung/Heizlüfter oder Auto mit Heizung). Keine Sauna, heiße Dusche oder Dampf. Tatsächlich gemessene Temperatur notieren.", danger: false))
+        out.append(Warning(text: "Warm selbst erzeugen (Heizung/Heizlüfter oder Auto mit Heizung) auf ca. 30 °C, aber nie darüber. Keine Sauna, heiße Dusche oder Dampf. Tatsächlich gemessene Temperatur notieren.", danger: false))
     }
     return out
 }
@@ -301,31 +463,33 @@ extension Run {
     var phaseTitle: String {
         switch phase {
         case .setup: return "Vorbereitung"
+        case .sensor: return "Sensor angelegt"
         case .rest: return "Ruhemessung läuft"
         case .afterRest: return "Bereit für den Sport"
         case .sport: return "Sport läuft"
         case .ready: return "Ab in den Messbereich"
-        case .recovery: return "Erholung läuft"
+        case .recovery: return "Messung läuft"
         case .done: return "Abgeschlossen"
         case .aborted: return "Abgebrochen"
         }
     }
 
-    /// Schritt in der Anzeige: 0 Ruhe, 1 Sport, 2 Erholung, 3 Fertig (4 = alles erledigt)
+    /// Schritt in der Anzeige: 0 Sensor, 1 Ruhe, 2 Sport, 3 Messung, 4 Fertig (5 = alles erledigt)
     var stepIndex: Int {
         switch phase {
-        case .setup, .rest: return 0
-        case .afterRest, .sport: return 1
-        case .ready, .recovery: return 2
-        case .done: return 4
+        case .setup, .sensor: return 0
+        case .rest: return 1
+        case .afterRest, .sport: return 2
+        case .ready, .recovery: return 3
+        case .done: return 5
         case .aborted: return 0
         }
     }
 
-    /// Bewertete Zeitpunkte nach Zeitpunkt 0 (ohne Ruhe, ohne übersprungene)
-    var feelingPoints: [FeelingPoint] {
+    /// Bewertete Zeitpunkte nach Zeitpunkt 0 für eine Skala (ohne Ruhe, ohne übersprungene)
+    func points(for kind: ScaleKind) -> [FeelingPoint] {
         ratingSlots.compactMap { s -> FeelingPoint? in
-            guard let v = ratings[String(s)]?.value else { return nil }
+            guard let v = kind.value(of: ratings[String(s)]) else { return nil }
             return FeelingPoint(minute: s, value: v)
         }
     }
@@ -345,16 +509,37 @@ extension Fmt {
     }()
 }
 
-/// Farbe für einen Gefühlswert: −3 dunkelblau … 0 grau … +3 rot
-func feelingColor(_ v: Int?) -> Color {
+/// Farbe für Thermal Sensation: −4 dunkelblau … 0 grau … +4 rot
+func sensationColor(_ v: Int?) -> Color {
     guard let v = v else { return Color.secondary.opacity(0.25) }
     switch v {
-    case ...(-3): return Color.indigo
-    case -2: return Color.blue
+    case ...(-4): return Color.indigo
+    case -3: return Color.blue
+    case -2: return Color.cyan
     case -1: return Color.teal
     case 0: return Color.gray
-    case 1: return Color.orange
-    case 2: return Color(red: 0.93, green: 0.36, blue: 0.2)
+    case 1: return Color(red: 0.95, green: 0.70, blue: 0.20)
+    case 2: return Color.orange
+    case 3: return Color(red: 0.93, green: 0.36, blue: 0.2)
     default: return Color.red
+    }
+}
+
+/// Farbe für Thermal Comfort: 0 grün … 4 rot
+func comfortColor(_ v: Int?) -> Color {
+    guard let v = v else { return Color.secondary.opacity(0.25) }
+    switch v {
+    case ...0: return Color.green
+    case 1: return Color(red: 0.95, green: 0.70, blue: 0.20)
+    case 2: return Color.orange
+    case 3: return Color(red: 0.93, green: 0.36, blue: 0.2)
+    default: return Color.red
+    }
+}
+
+func scaleColor(_ kind: ScaleKind, _ v: Int?) -> Color {
+    switch kind {
+    case .sensation: return sensationColor(v)
+    case .comfort: return comfortColor(v)
     }
 }

@@ -87,11 +87,11 @@ struct ChecklistRow: View {
 
 // MARK: - Ablauf
 
-/// Ruhe → Sport → Erholung → Fertig
+/// Sensor → Ruhe → Sport → Messung → Fertig
 struct StepIndicator: View {
     let current: Int
     let color: Color
-    private static let steps = ["Ruhe", "Sport", "Erholung", "Fertig"]
+    private static let steps = ["Sensor", "Ruhe", "Sport", "Messung", "Fertig"]
 
     var body: some View {
         HStack(spacing: 0) {
@@ -142,14 +142,14 @@ struct BigClock: View {
     }
 }
 
-/// Ring für die 20-Minuten-Erholung mit Uhr und nächster Bewertung in der Mitte
+/// Ring für die 30-Minuten-Messung mit Uhr und nächster Bewertung in der Mitte
 struct RecoveryRing: View {
     let run: Run
 
     var body: some View {
         TimelineView(.periodic(from: .now, by: 1)) { context in
             let elapsed = context.date.ms - (run.t0 ?? context.date.ms)
-            let progress = min(1, max(0, elapsed / (20 * 60000)))
+            let progress = min(1, max(0, elapsed / (Double(measureMinutes) * 60000)))
             ZStack {
                 Circle()
                     .stroke(run.condition.color.opacity(0.15), lineWidth: 16)
@@ -187,13 +187,13 @@ struct RecoveryRing: View {
     }
 }
 
-/// Fünf Felder für 0, 5, 10, 15, 20 Min. in der Farbe des Gefühlswerts
+/// Sieben Felder für 0, 5 … 30 Min. in der Farbe der Thermal Sensation
 struct SlotChips: View {
     let run: Run
 
     var body: some View {
         TimelineView(.periodic(from: .now, by: 1)) { context in
-            HStack(spacing: 8) {
+            HStack(spacing: 4) {
                 ForEach(ratingSlots, id: \.self) { s in
                     SlotChip(minute: s,
                              rating: run.ratings[String(s)],
@@ -213,15 +213,15 @@ struct SlotChip: View {
         VStack(spacing: 2) {
             Text("\(minute)′")
                 .font(.caption2.bold())
-            Text(rating == nil ? "·" : ratingText(rating))
+            Text(rating == nil ? "·" : sensationText(rating))
                 .font(.headline.monospacedDigit())
         }
-        .foregroundStyle(rating?.value != nil ? Color.white : Color.primary)
+        .foregroundStyle(rating?.sensation != nil ? Color.white : Color.primary)
         .frame(maxWidth: .infinity)
         .padding(.vertical, 8)
         .background(
             RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .fill(rating?.value != nil ? feelingColor(rating?.value) : Color.secondary.opacity(0.12))
+                .fill(rating?.sensation != nil ? sensationColor(rating?.sensation) : Color.secondary.opacity(0.12))
         )
         .overlay(
             RoundedRectangle(cornerRadius: 12, style: .continuous)
@@ -232,13 +232,14 @@ struct SlotChip: View {
 
 // MARK: - Gefühlswerte
 
-/// Diagramm: Gefühl über die Minuten nach Zeitpunkt 0, gestrichelt der Ruhewert
+/// Diagramm einer Skala: Gefühl über die Minuten nach Zeitpunkt 0, gestrichelt der Ruhewert
 struct FeelingChart: View {
     let run: Run
+    let kind: ScaleKind
     var height: CGFloat = 190
 
     private var restValues: [Int] {
-        if let v = run.ratings["rest"]?.value { return [v] }
+        if let v = kind.value(of: run.ratings["rest"]) { return [v] }
         return []
     }
 
@@ -249,49 +250,53 @@ struct FeelingChart: View {
                     .foregroundStyle(Color.secondary)
                     .lineStyle(StrokeStyle(lineWidth: 1, dash: [4, 4]))
             }
-            ForEach(run.feelingPoints) { p in
-                LineMark(x: .value("Minute", p.minute), y: .value("Gefühl", p.value))
+            ForEach(run.points(for: kind)) { p in
+                LineMark(x: .value("Minute", p.minute), y: .value(kind.short, p.value))
                     .foregroundStyle(run.condition.color)
                     .interpolationMethod(.monotone)
-                PointMark(x: .value("Minute", p.minute), y: .value("Gefühl", p.value))
-                    .foregroundStyle(feelingColor(p.value))
+                PointMark(x: .value("Minute", p.minute), y: .value(kind.short, p.value))
+                    .foregroundStyle(scaleColor(kind, p.value))
                     .symbolSize(80)
             }
         }
-        .chartXScale(domain: 0...20)
-        .chartYScale(domain: -3...3)
+        .chartXScale(domain: 0...measureMinutes)
+        .chartYScale(domain: kind.minValue...kind.maxValue)
         .chartXAxis {
-            AxisMarks(values: [0, 5, 10, 15, 20])
+            AxisMarks(values: ratingSlots)
         }
         .chartYAxis {
-            AxisMarks(values: [-3, -2, -1, 0, 1, 2, 3])
+            AxisMarks(values: Array(kind.minValue...kind.maxValue))
         }
         .chartXAxisLabel("Minuten nach Zeitpunkt 0")
-        .chartYAxisLabel("Gefühl")
+        .chartYAxisLabel(kind.short)
         .frame(height: height)
     }
 }
 
-/// Karte mit Diagramm und Tabelle der Gefühlswerte
+/// Karte mit Diagramm (Sensation oder Comfort) und Tabelle der Gefühlswerte
 struct FeelingCard: View {
     let run: Run
+    @State private var kind: ScaleKind = .sensation
     @State private var shareItems: ShareItems?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            HStack {
-                Text("Gefühlsverlauf").font(.headline)
-                Spacer()
-                Text("−3 sehr kalt … +3 sehr heiß")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+            Text("Gefühlsverlauf").font(.headline)
+            Picker("Skala", selection: $kind) {
+                ForEach(ScaleKind.allCases) { k in
+                    Text(k.title).tag(k)
+                }
             }
-            if run.feelingPoints.isEmpty {
+            .pickerStyle(.segmented)
+            Text(kind.yTitle)
+                .font(.caption)
+                .foregroundStyle(.secondary)
+            if run.points(for: kind).isEmpty {
                 Text("Noch keine Werte nach Zeitpunkt 0.")
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
             } else {
-                FeelingChart(run: run)
+                FeelingChart(run: run, kind: kind)
                 Button {
                     shareChart()
                 } label: {
@@ -306,6 +311,9 @@ struct FeelingCard: View {
             Text("Vertippt? Nicht nachträglich ändern, sondern unter „Notizen“ vermerken.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
+            Text(sourceText)
+                .font(.caption2)
+                .foregroundStyle(.secondary)
         }
         .card()
         .sheet(item: $shareItems) { items in
@@ -314,18 +322,20 @@ struct FeelingCard: View {
     }
 
     private func shareChart() {
+        let selected = kind
         Task { @MainActor in
-            let name = "gefuehlsverlauf_\(run.condition.rawValue)_nr\(run.runNo).png"
-            if let url = renderPNG(RunChartPoster(run: run), width: 900, filename: name) {
+            let name = "\(selected.rawValue)_verlauf_\(run.condition.rawValue)_nr\(run.runNo).png"
+            if let url = renderPNG(RunChartPoster(run: run, kind: selected), width: 900, filename: name) {
                 shareItems = ShareItems(urls: [url])
             }
         }
     }
 }
 
-/// Diagramm eines Durchlaufs mit Überschrift, für die Bilddatei
+/// Diagramm eines Durchlaufs mit Überschrift und Quelle, für die Bilddatei
 struct RunChartPoster: View {
     let run: Run
+    let kind: ScaleKind
 
     private var subtitle: String {
         let temp = run.roomTempStart.isEmpty ? "–" : run.roomTempStart + " °C"
@@ -334,14 +344,17 @@ struct RunChartPoster: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("Gefühlsverlauf: \(run.condition.label), Durchlauf \(run.runNo)")
+            Text("\(kind.title): \(run.condition.label), Durchlauf \(run.runNo)")
                 .font(.title2.bold())
             Text(subtitle)
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
-            FeelingChart(run: run, height: 360)
-            Text("Gefühlswert: −3 sehr kalt … +3 sehr heiß. Gestrichelt: Wert in Ruhe vor dem Sport.")
+            FeelingChart(run: run, kind: kind, height: 360)
+            Text("\(kind.yTitle). Gestrichelt: Wert in Ruhe vor dem Sport.")
                 .font(.caption)
+                .foregroundStyle(.secondary)
+            Text(sourceText)
+                .font(.caption2)
                 .foregroundStyle(.secondary)
         }
     }
@@ -376,26 +389,49 @@ struct RatingRow: View {
         return "+\(d) s"
     }
 
+    private var sensationChip: String {
+        guard let s = rating?.sensation else { return "–" }
+        return signedText(s) + " " + ScaleKind.sensation.label(for: s)
+    }
+
+    private var comfortChip: String {
+        guard let c = rating?.comfort else { return "–" }
+        return ScaleKind.comfort.label(for: c)
+    }
+
+    private func chip(_ text: String, color: Color, filled: Bool) -> some View {
+        Text(text)
+            .font(.caption.bold())
+            .foregroundStyle(filled ? Color.white : Color.secondary)
+            .padding(.horizontal, 8)
+            .padding(.vertical, 3)
+            .background(Capsule().fill(color))
+    }
+
     var body: some View {
-        HStack(spacing: 10) {
+        HStack(spacing: 8) {
             Text(key == "rest" ? "Ruhe" : "\(key) Min.")
-                .frame(width: 64, alignment: .leading)
-            Text(rating?.skipped == true ? "–" : ratingText(rating))
-                .font(.subheadline.bold().monospacedDigit())
-                .foregroundStyle(rating?.value != nil ? Color.white : Color.secondary)
-                .frame(minWidth: 40)
-                .padding(.vertical, 3)
-                .background(Capsule().fill(feelingColor(rating?.value)))
+                .frame(width: 56, alignment: .leading)
             if rating?.skipped == true {
-                Text("nicht bewertet").font(.caption).foregroundStyle(.secondary)
+                Text("nicht bewertet")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                Spacer(minLength: 0)
+            } else {
+                chip(sensationChip, color: sensationColor(rating?.sensation), filled: rating?.sensation != nil)
+                chip(comfortChip, color: comfortColor(rating?.comfort), filled: rating?.comfort != nil)
+                Spacer(minLength: 0)
             }
-            Spacer()
-            Text(delayText)
-                .font(.caption)
-                .foregroundStyle(Color.orange)
-            Text(rating.map { timeString($0.time) } ?? "")
-                .font(.caption.monospacedDigit())
-                .foregroundStyle(.secondary)
+            VStack(alignment: .trailing, spacing: 0) {
+                Text(rating.map { timeString($0.time) } ?? "")
+                    .font(.caption.monospacedDigit())
+                    .foregroundStyle(.secondary)
+                if !delayText.isEmpty {
+                    Text(delayText)
+                        .font(.caption2)
+                        .foregroundStyle(Color.orange)
+                }
+            }
         }
         .font(.subheadline)
     }

@@ -1,6 +1,8 @@
 # Messprotokoll als iPhone-App
 
-Dieselbe Messprotokoll-App wie `app/index.html`, aber als echte iPhone-App. Der wichtigste Unterschied: Die Erinnerungen bei 5, 10, 15 und 20 Min. kommen als **Mitteilung, auch wenn das Handy gesperrt ist**. Wird nicht bewertet, kommt nach 1 und 2 Minuten noch einmal eine Erinnerung.
+Dieselbe Messprotokoll-App wie `app/index.html`, aber als echte iPhone-App. Der wichtigste Unterschied: Die Erinnerungen bei 5, 10, 15, 20, 25 und 30 Min. kommen als **Mitteilung, auch wenn das Handy gesperrt ist**. Wird nicht bewertet, kommt nach 1 und 2 Minuten noch einmal eine Erinnerung.
+
+Messgerät: **CORE Sensor** von greenTEG. Gefühlsskalen: **Thermal Sensation** und **Thermal Comfort** nach **ISO 10551:2019** (bereitgestellt von greenTEG), getrennt erfasst. Messdauer: 30 Min. nach Zeitpunkt 0.
 
 Die App braucht keinen App Store. Sie wird mit Xcode direkt vom Mac auf das eigene iPhone installiert.
 
@@ -27,26 +29,31 @@ Mit einer kostenlosen Apple-ID läuft die App **7 Tage**. Danach einfach Schritt
 
 ## Aufbau der App
 
-- **Übersicht:** Fortschritt pro Bedingung (Ziel 3 Durchläufe), Knöpfe für einen neuen Durchlauf, Liste aller Durchläufe mit farbigen Gefühlswerten.
-- **Durchlauf:** Reiter „Ablauf“ (Schrittanzeige, Uhr, Erholungsring, Gefühlsverlauf als Diagramm), „Kopfdaten“ und „Notizen“. Unten steht immer der Knopf für den nächsten Schritt.
+- **Übersicht:** Fortschritt pro Bedingung (Ziel 3 Durchläufe), Knöpfe für einen neuen Durchlauf, Liste aller Durchläufe mit farbigen Werten der Thermal Sensation.
+- **Durchlauf:** Reiter „Ablauf“ (Schrittanzeige Sensor → Ruhe → Sport → Messung → Fertig, Uhr, Messring über 30 Min., Gefühlsverlauf als Diagramm für Sensation oder Comfort), „Kopfdaten“ (Pflichtfelder mit *) und „Notizen“. Unten steht immer der Knopf für den nächsten Schritt. Die Ruhemessung lässt sich erst starten, wenn die Pflichtfelder ausgefüllt sind, der Durchlauf erst abschließen, wenn auch die Raumtemperatur am Ende eingetragen ist.
+- **Sensor anlegen:** Der erste Schritt hält fest, wann der Sensor angelegt wurde (`sensor_on`). Er soll ca. 15 Min. vor dem Versuch angelegt werden, die ersten ca. 5 Min. werden bei der Auswertung verworfen.
+- **Bewertung** in zwei Schritten bei Ruhe, 0, 5, 10, 15, 20, 25 und 30 Min.: erst Thermal Sensation („Ich fühle mich …“, −4 bis +4), dann Thermal Comfort („Ich finde es …“, angenehm bis extrem unangenehm).
 - **Einstellungen** (Zahnrad): Status der Mitteilungen, Test-Erinnerung, Export und Import, Sicherheitsregeln.
-- **Auswertung** (Diagramm-Symbol oben links): Gefühlsverlauf aller abgeschlossenen Durchläufe als Mittelwert ± Standardabweichung pro Bedingung, Tabelle mit n. Mit „Diagramm als Bild teilen“ als PNG-Datei speichern (z. B. in „Dateien“ oder per AirDrop an den Mac). Auch das Diagramm eines einzelnen Durchlaufs lässt sich so teilen.
+- **Auswertung** (Diagramm-Symbol oben links): Gefühlsverlauf aller abgeschlossenen Durchläufe als Mittelwert ± Standardabweichung pro Bedingung, wahlweise für Thermal Sensation oder Thermal Comfort, Tabelle mit n. Mit „Diagramm als Bild teilen“ als PNG-Datei speichern (z. B. in „Dateien“ oder per AirDrop an den Mac). Auch das Diagramm eines einzelnen Durchlaufs lässt sich so teilen.
 
 ## Vor jedem Versuch
 
 - In den Einstellungen „Test-Erinnerung in 10 Sekunden“ drücken und das iPhone sperren. Kommt die Mitteilung mit Ton, ist alles bereit.
 - **Stummschalter aus** und **Fokus / Nicht stören aus**, sonst ist die Erinnerung lautlos (sie vibriert dann nur).
 - Lautstärke hoch.
-- Uhrzeit von iPhone und CALERA-Sensor vergleichen und die Abweichung unter „Notizen“ eintragen.
+- Uhrzeit von iPhone und CORE Sensor vergleichen und die Abweichung unter „Notizen“ eintragen.
 
 ## Daten
 
-- Gespeichert wird in der App auf dem iPhone (`protokoll.json`).
+- Gespeichert wird in der App auf dem iPhone (`protokoll_v2.json`). Die Datei der alten Version (`protokoll.json`, Skala −3 bis +3) wird nicht mehr gelesen, aber auch nicht gelöscht, damit sich die Skalen nie vermischen. Alte JSON-Sicherungen lassen sich nicht laden.
 - Export: Zahnrad oben rechts › „Excel-Datei mit Diagrammen teilen“ (nur die xlsx-Datei) oder „Alle Dateien teilen“, dann z. B. per AirDrop an den Mac und in `protokolle/` ablegen.
-- Für Diagramme in **Numbers oder Excel** enthält der Export zusätzlich `diagramm_mittelwerte_<datum>.csv` (Mittelwert, SD und n pro Bedingung und Zeitpunkt) und `diagramm_einzelne_durchlaeufe_<datum>.csv` (eine Spalte pro Durchlauf). Beide im deutschen Format (Semikolon, Dezimalkomma). Datei öffnen, die Spalten „Zeitpunkt“, „Kalt“, „Angenehm“, „Warm“ markieren und ein Liniendiagramm einfügen.
-- Der Export enthält außerdem `gefuehlswerte_diagramme_<datum>.xlsx`: eine Excel-Datei mit den Tabellen und **echten, bearbeitbaren Diagrammen** (Mittelwerte und ein Diagramm pro Bedingung). Sie lässt sich in Excel und Numbers öffnen. Sie entsteht erst, wenn mindestens ein Durchlauf abgeschlossen ist.
+- Für Diagramme in **Numbers oder Excel** enthält „Alle Dateien teilen“ zusätzlich je Skala `diagramm_mittelwerte_<skala>_<datum>.csv` (Mittelwert, SD und n pro Bedingung und Zeitpunkt) und `diagramm_einzelne_durchlaeufe_<skala>_<datum>.csv` (eine Spalte pro Durchlauf), mit `<skala>` = `sensation` oder `comfort`. Alle im deutschen Format (Semikolon, Dezimalkomma). Datei öffnen, die Spalten „Zeitpunkt“, „Kalt“, „Angenehm“, „Warm“ markieren und ein Liniendiagramm einfügen.
+- Der Export enthält außerdem `gefuehlswerte_diagramme_<datum>.xlsx`: eine Excel-Datei mit vier Blättern (Sensation und Comfort, je Mittelwerte und Durchläufe) und **echten, bearbeitbaren Diagrammen**. Sie lässt sich in Excel und Numbers öffnen. Sie entsteht erst, wenn mindestens ein Durchlauf abgeschlossen ist.
+- Spalten der CSV-Dateien: siehe [`protokolle/README.md`](../protokolle/README.md).
 - Die JSON-Sicherung hat dasselbe Format wie in der Web-App. Daten aus der Web-App lassen sich mit „Sicherung (JSON) laden“ übernehmen.
 
 ## Hinweis
 
-Die App wurde ohne Mac geschrieben und konnte deshalb noch nicht kompiliert werden. Zeigt Xcode beim ersten Öffnen einen Fehler, die Meldung an Claude weitergeben.
+Die Umstellung auf Sensation/Comfort und 30 Minuten wurde ohne Mac geschrieben und konnte deshalb noch nicht kompiliert werden. Zeigt Xcode beim Bauen einen Fehler, die Meldung an Claude weitergeben.
+
+Die Bundle-ID in `Package.swift` (`de.jufo.calera.messprotokoll`) bleibt absichtlich unverändert. Würde man sie ändern, installiert Xcode die App als zweite, neue App neben der alten, statt sie zu aktualisieren.

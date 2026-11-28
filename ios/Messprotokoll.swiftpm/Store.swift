@@ -33,7 +33,7 @@ final class Store: ObservableObject {
 
     private let fileURL: URL = FileManager.default
         .urls(for: .documentDirectory, in: .userDomainMask)[0]
-        .appendingPathComponent("protokoll.json")
+        .appendingPathComponent("protokoll_v2.json")
 
     init() {
         load()
@@ -96,13 +96,21 @@ final class Store: ObservableObject {
         let last = runs.max { $0.createdAt < $1.createdAt }
         let now = Date().ms
         let id = String(Int(now), radix: 36) + String(UUID().uuidString.prefix(5)).lowercased()
-        var r = Run(id: id, condition: c, runNo: String(nextNo), date: Fmt.day.string(from: Date()), createdAt: now)
-        // Training und Kleidung vom letzten Durchlauf übernehmen (immer gleiche Bedingungen)
+        // Sensorposition ist immer gleich, Kleidung und Training werden vom letzten Durchlauf übernommen
+        var position = defaultSensorPosition
+        if let p = last?.sensorPosition, !p.isEmpty { position = p }
+        var r = Run(id: id, condition: c, runNo: String(nextNo), date: Fmt.day.string(from: Date()),
+                    time: Fmt.clock.string(from: Date()), sensorPosition: position, createdAt: now)
         r.training = last?.training ?? ""
         r.clothing = last?.clothing ?? ""
         runs.append(r)
         save()
         path = [id]
+    }
+
+    /// Sensor wurde angelegt: ab jetzt laufen die ersten ca. 5 Min., die bei der Auswertung verworfen werden
+    func startSensor(_ id: String) {
+        update(id) { $0.sensorOn = Date().ms }
     }
 
     func startRest(_ id: String) {
@@ -124,17 +132,18 @@ final class Store: ObservableObject {
         update(id) { $0.sportEnd = Date().ms }
     }
 
-    /// Zeitpunkt 0: Erholung beginnt, Erinnerungen werden geplant
+    /// Zeitpunkt 0: Die 30-Minuten-Messung beginnt, Erinnerungen werden geplant
     func confirmT0(_ id: String) {
         update(id) { $0.t0 = Date().ms }
         if let r = run(id) { scheduleReminders(r) }
         ratingPrompt = RatingPrompt(runId: id, slot: "0")
     }
 
-    func storeRating(_ p: RatingPrompt, value: Int?, skipped: Bool) {
+    func storeRating(_ p: RatingPrompt, sensation: Int?, comfort: Int?, skipped: Bool) {
         let now = Date().ms
         update(p.runId) { r in
-            var entry = Rating(value: skipped ? nil : value, time: now, skipped: skipped ? true : nil, delayS: nil)
+            var entry = Rating(sensation: skipped ? nil : sensation, comfort: skipped ? nil : comfort,
+                               time: now, skipped: skipped ? true : nil, delayS: nil)
             if p.slot != "rest", let t0 = r.t0, let minute = Int(p.slot) {
                 entry.delayS = Int(((now - (t0 + Double(minute) * 60000)) / 1000).rounded())
             }
@@ -243,7 +252,7 @@ final class Store: ObservableObject {
                 if interval < 1 { continue }
                 let content = UNMutableNotificationContent()
                 content.title = k == 0 ? "Bewertung: Minute \(s)" : "Noch nicht bewertet: Minute \(s)"
-                content.body = ratingQuestion
+                content.body = "Thermal Sensation und Thermal Comfort bewerten: \(sensationQuestion) / \(comfortQuestion)"
                 content.sound = .default
                 content.userInfo = ["runId": r.id, "slot": String(s)]
                 let trigger = UNTimeIntervalNotificationTrigger(timeInterval: interval, repeats: false)
@@ -299,16 +308,22 @@ final class Store: ObservableObject {
     }
 
     func runsCSV() -> String {
-        let header: [String] = ["condition", "run_no", "date", "room_temp_start_c", "room_temp_end_c", "humidity_pct", "training",
-                      "clothing", "location", "sensor_file", "rest_start", "rest_end", "sport_start", "sport_end", "t0",
-                      "feel_rest"] + ratingSlots.map { "feel_\($0)" } +
-                     ["status", "abort_reason", "outlier", "outlier_reason", "notes"]
+        var header: [String] = ["condition", "run_no", "date", "time", "room_temp_start_c", "room_temp_end_c", "humidity_pct"]
+        header += ["sensor_position", "clothing", "training", "location", "sensor_file"]
+        header += ["sensor_on", "rest_start", "rest_end", "sport_start", "sport_end", "t0"]
+        header += ["sensation_rest"] + ratingSlots.map { "sensation_\($0)" }
+        header += ["comfort_rest"] + ratingSlots.map { "comfort_\($0)" }
+        header += ["status", "abort_reason", "outlier", "outlier_reason", "notes"]
         let rows: [[String]] = sortedRuns.map { r in
-            var row: [String] = [r.condition.rawValue, r.runNo, r.date, numberText(r.roomTempStart), numberText(r.roomTempEnd),
-                       numberText(r.humidity), r.training, r.clothing, r.location, r.sensorFile,
-                       dateTimeString(r.restStart), dateTimeString(r.restEnd), dateTimeString(r.sportStart),
-                       dateTimeString(r.sportEnd), dateTimeString(r.t0), optInt(r.ratings["rest"]?.value)]
-            row += ratingSlots.map { optInt(r.ratings[String($0)]?.value) }
+            var row: [String] = [r.condition.rawValue, r.runNo, r.date, r.time]
+            row += [numberText(r.roomTempStart), numberText(r.roomTempEnd), numberText(r.humidity)]
+            row += [r.sensorPosition, r.clothing, r.training, r.location, r.sensorFile]
+            row += [dateTimeString(r.sensorOn), dateTimeString(r.restStart), dateTimeString(r.restEnd)]
+            row += [dateTimeString(r.sportStart), dateTimeString(r.sportEnd), dateTimeString(r.t0)]
+            row.append(optInt(r.ratings["rest"]?.sensation))
+            row += ratingSlots.map { optInt(r.ratings[String($0)]?.sensation) }
+            row.append(optInt(r.ratings["rest"]?.comfort))
+            row += ratingSlots.map { optInt(r.ratings[String($0)]?.comfort) }
             row += [r.status, r.abortReason, r.outlier ? "1" : "0", r.outlierReason, r.notes]
             return row
         }
@@ -316,13 +331,16 @@ final class Store: ObservableObject {
     }
 
     func ratingsCSV() -> String {
-        let header: [String] = ["condition", "run_no", "date", "minute", "feel", "rated_at", "delay_s", "skipped", "status", "outlier"]
+        let header: [String] = ["condition", "run_no", "date", "minute", "sensation", "comfort", "rated_at",
+                                "delay_s", "skipped", "status", "outlier"]
         var rows: [[String]] = []
         for r in sortedRuns {
             for key in ["rest"] + ratingSlots.map({ String($0) }) {
                 guard let v = r.ratings[key] else { continue }
-                rows.append([r.condition.rawValue, r.runNo, r.date, key, optInt(v.value), dateTimeString(v.time),
-                             optInt(v.delayS), v.skipped == true ? "1" : "0", r.status, r.outlier ? "1" : "0"])
+                var row: [String] = [r.condition.rawValue, r.runNo, r.date, key]
+                row += [optInt(v.sensation), optInt(v.comfort), dateTimeString(v.time), optInt(v.delayS)]
+                row += [v.skipped == true ? "1" : "0", r.status, r.outlier ? "1" : "0"]
+                rows.append(row)
             }
         }
         return csv(header, rows)
@@ -356,9 +374,9 @@ final class Store: ObservableObject {
         key == "rest" ? "Ruhe" : "\(key) Min."
     }
 
-    /// Mittelwert, Standardabweichung und n pro Bedingung und Zeitpunkt.
+    /// Mittelwert, Standardabweichung und n pro Bedingung und Zeitpunkt für eine Skala.
     /// In Numbers/Excel die ersten vier Spalten markieren und ein Liniendiagramm einfügen.
-    func chartMeansCSV() -> String {
+    func chartMeansCSV(_ kind: ScaleKind) -> String {
         let conds = Condition.allCases
         var header: [String] = ["Zeitpunkt"]
         header += conds.map { c in c.label }
@@ -366,7 +384,7 @@ final class Store: ObservableObject {
         header += conds.map { c in "\(c.label) n" }
         var rows: [[String]] = [header]
         for key in allSlotKeys {
-            let values = conds.map { c in stats(validRuns(runs, c), slot: key) }
+            let values = conds.map { c in stats(validRuns(runs, c), slot: key, kind: kind) }
             var row: [String] = [slotLabel(key)]
             row += values.map { v in v.n > 0 ? germanNumber(v.mean) : "" }
             row += values.map { v in v.n > 1 ? germanNumber(v.sd) : "" }
@@ -376,8 +394,8 @@ final class Store: ObservableObject {
         return germanCSV(rows)
     }
 
-    /// Gefühlswerte jedes gültigen Durchlaufs als eigene Spalte
-    func chartRunsCSV() -> String {
+    /// Gefühlswerte einer Skala für jeden gültigen Durchlauf als eigene Spalte
+    func chartRunsCSV(_ kind: ScaleKind) -> String {
         var columns: [Run] = []
         for c in Condition.allCases {
             columns += validRuns(runs, c).sorted { a, b in (Int(a.runNo) ?? 0) < (Int(b.runNo) ?? 0) }
@@ -385,7 +403,7 @@ final class Store: ObservableObject {
         var rows: [[String]] = [["Zeitpunkt"] + columns.map { r in "\(r.condition.label) Nr. \(r.runNo)" }]
         for key in allSlotKeys {
             let cells: [String] = columns.map { r in
-                if let v = r.ratings[key]?.value { return String(v) }
+                if let v = kind.value(of: r.ratings[key]) { return String(v) }
                 return ""
             }
             rows.append([slotLabel(key)] + cells)
@@ -423,11 +441,15 @@ final class Store: ObservableObject {
             let encoder = JSONEncoder()
             encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
             try encoder.encode(Backup(runs: runs)).write(to: backupURL, options: .atomic)
-            let chartMeansURL = dir.appendingPathComponent("diagramm_mittelwerte_\(day).csv")
-            let chartRunsURL = dir.appendingPathComponent("diagramm_einzelne_durchlaeufe_\(day).csv")
-            try chartMeansCSV().write(to: chartMeansURL, atomically: true, encoding: .utf8)
-            try chartRunsCSV().write(to: chartRunsURL, atomically: true, encoding: .utf8)
-            var urls: [URL] = [runsURL, ratingsURL, backupURL, chartMeansURL, chartRunsURL]
+            var urls: [URL] = [runsURL, ratingsURL, backupURL]
+            for kind in ScaleKind.allCases {
+                let meansURL = dir.appendingPathComponent("diagramm_mittelwerte_\(kind.rawValue)_\(day).csv")
+                let runsChartURL = dir.appendingPathComponent("diagramm_einzelne_durchlaeufe_\(kind.rawValue)_\(day).csv")
+                try chartMeansCSV(kind).write(to: meansURL, atomically: true, encoding: .utf8)
+                try chartRunsCSV(kind).write(to: runsChartURL, atomically: true, encoding: .utf8)
+                urls.append(meansURL)
+                urls.append(runsChartURL)
+            }
             // Excel-Datei mit echten Diagrammen (nur wenn es abgeschlossene Durchläufe gibt)
             if let xlsx = buildXlsx(runs: runs) {
                 let xlsxURL = dir.appendingPathComponent("gefuehlswerte_diagramme_\(day).xlsx")
@@ -452,6 +474,9 @@ final class Store: ObservableObject {
             do {
                 let data = try Data(contentsOf: url)
                 let backup = try JSONDecoder().decode(Backup.self, from: data)
+                if backup.version != dataVersion {
+                    return "Diese Sicherung stammt von der alten Version (Skala −3 … +3) und wird nicht geladen."
+                }
                 var added = 0
                 for r in backup.runs where run(r.id) == nil {
                     runs.append(r)
