@@ -39,7 +39,7 @@ struct HomeView: View {
             }
             .padding()
         }
-        .background(Color(uiColor: .systemGroupedBackground))
+        .background(Theme.pageBackground)
         .navigationTitle("Messprotokoll")
         .toolbar {
             ToolbarItem(placement: .navigationBarLeading) {

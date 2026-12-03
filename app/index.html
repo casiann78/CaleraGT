@@ -19,30 +19,30 @@
 <style>
   /* Layout: eine schmale Spalte für das Handy, Ablauf-Karte oben, Formulare darunter */
   :root {
-    --bg: #f3f5f8; --card: #ffffff; --text: #1a1f26; --muted: #5a6370; --border: #d6dbe2;
-    --accent: #2b5fd9; --on-accent: #ffffff;
+    --bg: #ffffff; --card: #ffffff; --text: #111111; --muted: #666b73; --border: #dcdee3;
+    --accent: #111111; --on-accent: #ffffff;
     --kalt: #1f6fd1; --angenehm: #1f8f4e; --warm: #cf3a2f; --on-cond: #ffffff;
     --danger: #c0352b; --on-danger: #ffffff; --ok: #1f8f4e;
-    --warn-bg: #fff4d6; --warn-text: #6b4e00; --danger-bg: #fde7e5; --info-bg: #e8f0fe;
+    --warn-bg: #fff4d6; --warn-text: #6b4e00; --danger-bg: #fde7e5; --info-bg: #f2f3f5;
     --scrim: rgba(20, 25, 35, 0.45); --toast-bg: #1a1f26; --toast-text: #ffffff;
   }
   @media (prefers-color-scheme: dark) {
     :root:not([data-theme="light"]) {
-      --bg: #111418; --card: #1b1f25; --text: #e7eaee; --muted: #9aa3ae; --border: #2d333b;
-      --accent: #6c9bff; --on-accent: #0b1020;
+      --bg: #000000; --card: #0d0d0f; --text: #f2f2f2; --muted: #9a9ea6; --border: #2d3036;
+      --accent: #f2f2f2; --on-accent: #111111;
       --kalt: #5aa2ff; --angenehm: #4cc985; --warm: #ff6b5e; --on-cond: #0b1020;
       --danger: #ff6b5e; --on-danger: #1a0d0c; --ok: #4cc985;
-      --warn-bg: #3a3015; --warn-text: #ffd77a; --danger-bg: #3d1c1a; --info-bg: #1a2640;
+      --warn-bg: #3a3015; --warn-text: #ffd77a; --danger-bg: #3d1c1a; --info-bg: #1b1d21;
       --scrim: rgba(0, 0, 0, 0.6); --toast-bg: #e7eaee; --toast-text: #111418;
       color-scheme: dark;
     }
   }
   :root[data-theme="dark"] {
-    --bg: #111418; --card: #1b1f25; --text: #e7eaee; --muted: #9aa3ae; --border: #2d333b;
-    --accent: #6c9bff; --on-accent: #0b1020;
+    --bg: #000000; --card: #0d0d0f; --text: #f2f2f2; --muted: #9a9ea6; --border: #2d3036;
+    --accent: #f2f2f2; --on-accent: #111111;
     --kalt: #5aa2ff; --angenehm: #4cc985; --warm: #ff6b5e; --on-cond: #0b1020;
     --danger: #ff6b5e; --on-danger: #1a0d0c; --ok: #4cc985;
-    --warn-bg: #3a3015; --warn-text: #ffd77a; --danger-bg: #3d1c1a; --info-bg: #1a2640;
+    --warn-bg: #3a3015; --warn-text: #ffd77a; --danger-bg: #3d1c1a; --info-bg: #1b1d21;
     --scrim: rgba(0, 0, 0, 0.6); --toast-bg: #e7eaee; --toast-text: #111418;
     color-scheme: dark;
   }
@@ -53,21 +53,21 @@
     font: 16px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
   #app { max-width: 720px; margin: 0 auto; padding-block: 12px 80px;
     padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
-  h1 { font-size: 1.35rem; margin: 8px 0 4px; text-wrap: balance; }
+  h1 { font-size: 1.9rem; font-weight: 800; margin: 8px 0 4px; text-wrap: balance; }
   h2 { font-size: 1.1rem; margin: 0 0 10px; text-wrap: balance; }
   p { margin: 6px 0; }
   code { font-size: .9em; }
   .muted { color: var(--muted); font-size: .92rem; }
-  .card { background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 14px; margin: 12px 0; }
+  .card { background: var(--card); border: 1px solid var(--border); border-radius: 20px; padding: 16px; margin: 12px 0; }
   .top { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
-  button { font: inherit; cursor: pointer; border-radius: 10px; border: 1px solid var(--border);
+  button { font: inherit; cursor: pointer; border-radius: 999px; border: 1px solid var(--border);
     background: var(--card); color: var(--text); padding: 10px 14px; }
   button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
   button.primary { background: var(--accent); color: var(--on-accent); border-color: var(--accent); font-weight: 600; }
-  button.big { width: 100%; padding: 16px; font-size: 1.1rem; }
+  button.big { width: 100%; padding: 18px; font-size: 1.1rem; }
   button.danger { color: var(--danger); border-color: var(--danger); }
   button.danger-fill { background: var(--danger); color: var(--on-danger); border-color: var(--danger); font-weight: 600; }
-  button.link { border: none; background: none; color: var(--accent); padding: 6px 0; }
+  button.link { border: none; background: none; color: var(--accent); padding: 6px 0; text-decoration: underline; border-radius: 6px; text-align: left; }
   .row { display: flex; gap: 8px; flex-wrap: wrap; }
   .row > * { flex: 1 1 auto; }
   .pill { display: inline-block; padding: 4px 10px; border-radius: 999px; color: var(--on-cond); font-weight: 600; font-size: .9rem; }
@@ -123,6 +123,13 @@
   .scale button { display: flex; justify-content: space-between; align-items: center; padding: 14px 16px; font-size: 1.1rem; }
   .scale button b { font-size: 1.3rem; min-width: 2.5em; text-align: left; font-variant-numeric: tabular-nums; }
   .scale.one button { justify-content: center; }
+  .scale button, .runitem { border-radius: 20px; }
+  /* Große Anweisung: was du jetzt tun sollst */
+  .ns { margin: 14px 0 6px; }
+  .ns h2 { font-size: 1.75rem; font-weight: 800; line-height: 1.15; margin: 0 0 6px; }
+  .ns p { color: var(--muted); font-size: 1.05rem; margin: 0; }
+  .hint { color: var(--danger); font-size: .93rem; text-align: center; margin: 8px 0 0; min-height: 1.2em; }
+  .reqlist button.link { padding: 2px 0; }
   .stepcap { text-align: center; font-weight: 600; color: var(--accent); margin: 0; }
   .src { font-size: .8rem; color: var(--muted); text-align: center; margin: 10px 0 0; }
   .reqlist { list-style: none; padding: 0; margin: 6px 0; display: flex; flex-direction: column; gap: 3px; font-size: .93rem; }
@@ -161,6 +168,8 @@ const MEASURE_MIN = 30;                         // Messdauer nach Zeitpunkt 0
 const SETTLE_MIN = 5;                           // erste Minuten nach dem Anlegen: werden bei der Auswertung verworfen
 const SENSOR_LEAD_MIN = 15;                     // Sensor ca. so viele Minuten vor dem Versuch anlegen
 const TARGET_RUNS = 3;                          // mindestens 3 Durchläufe pro Bedingung
+// Luftfeuchtigkeit ist Pflichtfeld. Auf false setzen, dann wird sie nur empfohlen und blockiert nichts.
+const HUMIDITY_REQUIRED = true;
 const DEFAULT_SENSOR_POSITION = 'links, etwas seitlich unterhalb der Brust';
 const CONDITIONS = {
   kalt:     { label: 'Kalt',     target: 'ca. 10–12 °C', min: 10, max: 12 },
@@ -554,7 +563,8 @@ function warnings(r) {
 const REQUIRED_START = [
   ['runNo', 'Durchlauf-Nr.', 'number'], ['date', 'Datum', 'text'], ['time', 'Uhrzeit', 'text'],
   ['sensorPosition', 'Sensorposition', 'text'], ['clothing', 'Kleidung', 'text'],
-  ['roomTempStart', 'Raumtemperatur Start', 'number'], ['humidity', 'Luftfeuchtigkeit', 'number'],
+  ['roomTempStart', 'Raumtemperatur Start', 'number'],
+  ...(HUMIDITY_REQUIRED ? [['humidity', 'Luftfeuchtigkeit', 'number']] : []),
 ];
 const REQUIRED_END = [['roomTempEnd', 'Raumtemperatur Ende', 'number']];
 function isFilled(r, key, kind) {
@@ -565,14 +575,53 @@ function missingFields(r, list) { return list.filter(([k, , kind]) => !isFilled(
 function requiredHtml(r, list) {
   return '<ul class="reqlist">' + list.map(([k, label, kind]) => {
     const ok = isFilled(r, k, kind);
-    return `<li class="${ok ? 'ok' : 'miss'}">${ok ? '✓' : '○'} ${esc(label)}</li>`;
+    return ok
+      ? `<li class="ok">✓ ${esc(label)}</li>`
+      : `<li class="miss"><button class="link" data-act="gotoField" data-key="${k}">○ ${esc(label)} eintragen</button></li>`;
   }).join('') + '</ul>';
+}
+function gateHint(r, list) {
+  const m = missingFields(r, list);
+  return m.length ? 'Noch nicht möglich. Es fehlt: ' + m.join(', ') : '';
+}
+// Große Anweisung: was jetzt zu tun ist (Titel, Erklärung)
+function instruction(r) {
+  const p = phase(r);
+  const pos = r.sensorPosition || DEFAULT_SENSOR_POSITION;
+  if (p === 'setup') return ['Jetzt: Sensor anlegen', `Leg den Sensor an (${pos}) und starte das Logging im CORE Research Tool. Tippe danach auf „Sensor angelegt“. Die Angaben zum Versuch kannst du währenddessen eintragen.`];
+  if (p === 'sensor') {
+    const m = missingFields(r, REQUIRED_START);
+    return m.length
+      ? ['Es fehlt noch: ' + m.join(', '), 'Trag das ein, dann kannst du die Ruhemessung starten. Tippe auf den Eintrag in der Liste.']
+      : ['Alles bereit: Ruhemessung starten', 'Setz dich ruhig hin. Tippe auf „Ruhemessung starten“.'];
+  }
+  if (p === 'rest') return ['Jetzt: ruhig sitzen', 'Das ist die Ruhemessung: Sitz 10–15 Minuten ruhig mit dem Sensor. So wird dein Ausgangswert vor dem Sport aufgezeichnet. Bewerte am Ende kurz dein Gefühl.'];
+  if (p === 'afterRest') return ['Jetzt: Sport machen', 'Mach deinen Sport (z. B. 30 Minuten, immer gleiche Intensität). Tippe auf „Sport starten“.'];
+  if (p === 'sport') return ['Sport läuft', 'Wenn du fertig bist, tippe auf „Sport beendet“ und geh sofort in den Messbereich.'];
+  if (p === 'ready') return ['Jetzt: in den Messbereich', `Geh sofort dorthin, wo du die ${MEASURE_MIN} Minuten misst. Tippe dort auf „Zeitpunkt 0 bestätigen“.`];
+  if (p === 'recovery') {
+    if (SLOTS.every((s) => r.ratings[s])) {
+      const m = missingFields(r, REQUIRED_END);
+      return m.length
+        ? ['Es fehlt noch: ' + m.join(', '), 'Miss die Raumtemperatur am Ende und trag sie unten ein.']
+        : ['Alles erfasst', 'Tippe auf „Durchlauf abschließen“.'];
+    }
+    return ['Jetzt: ruhig sitzen bleiben', 'Wenn die Erinnerung kommt, beantworte beide Fragen: erst Thermal Sensation, dann Thermal Comfort.'];
+  }
+  if (p === 'done') return ['Durchlauf fertig', 'Exportiere die Daten unten auf der Startseite. Die Sensor-CSV kommt unverändert in den Ordner data/raw.'];
+  return ['Abgebrochen', 'Der Durchlauf bleibt gespeichert.'];
+}
+function instructionHtml(r) {
+  const [title, detail] = instruction(r);
+  return `<h2>${esc(title)}</h2><p>${esc(detail)}</p>`;
 }
 // Hakenliste und gesperrten Knopf aktualisieren, ohne die Seite neu zu zeichnen (Cursor bleibt im Feld)
 function refreshRequired(r) {
   const list = phase(r) === 'recovery' ? REQUIRED_END : REQUIRED_START;
   const box = $('#req-box'); if (box) box.innerHTML = requiredHtml(r, list);
   const btn = $('#btn-gate'); if (btn) btn.disabled = missingFields(r, list).length > 0;
+  const hint = $('#gate-hint'); if (hint) hint.textContent = gateHint(r, list);
+  const ns = $('#ns'); if (ns) ns.innerHTML = instructionHtml(r);
 }
 const sensationLabel = (v) => { const e = SENSATION_SCALE.find(([x]) => x === v); return e ? e[1] : ''; };
 const comfortLabel = (v) => { const e = COMFORT_SCALE.find(([x]) => x === v); return e ? e[1] : '–'; };
@@ -598,11 +647,12 @@ function renderPhase(r) {
       <p id="sensor-live" class="muted"></p>
       <p><b>Pflichtfelder vor der Ruhemessung</b></p>
       <div id="req-box">${requiredHtml(r, REQUIRED_START)}</div>
-      <p class="muted">Fehlende Angaben unten bei „Kopfdaten“ eintragen.</p>
+      <p id="gate-hint" class="hint">${esc(gateHint(r, REQUIRED_START))}</p>
       <button id="btn-gate" class="primary big" data-act="restStart" ${missingFields(r, REQUIRED_START).length ? 'disabled' : ''}>Ruhemessung starten</button>`;
   } else if (p === 'rest') {
     body = `<p class="muted">Ruhemessung seit ${fmtTime(r.restStart)} · Ziel 10–15 Min.</p>
       <div class="clock" data-since="${r.restStart}">00:00</div>
+      <p class="muted">Ruhig sitzen, nicht bewegen. Das liefert den Ausgangswert vor dem Sport, mit dem du die Werte danach vergleichst.</p>
       <p>${restRatedText(r)}</p>
       <div class="row"><button data-act="rateRest">Ruhe-Gefühl bewerten</button>
       <button class="primary" data-act="restEnd">Ruhemessung beenden</button></div>`;
@@ -636,6 +686,7 @@ function renderPhase(r) {
       body += `<p><b>Fertig!</b> Jetzt Raumtemperatur am Ende messen und eintragen.</p>
         ${field(r, 'roomTempEnd', 'Raumtemperatur Ende [°C] *', 'text', 'inputmode="decimal"')}
         <div id="req-box">${requiredHtml(r, REQUIRED_END)}</div>
+        <p id="gate-hint" class="hint">${esc(gateHint(r, REQUIRED_END))}</p>
         <button id="btn-gate" class="primary big" style="margin-top:10px" data-act="finish" ${missingFields(r, REQUIRED_END).length ? 'disabled' : ''}>Durchlauf abschließen</button>`;
     }
     body += `<div class="row" style="margin-top:10px"><button data-act="testSound">🔔 Ton testen</button></div>`;
@@ -676,6 +727,7 @@ function renderRun(r) {
     <div class="top"><button class="link" data-act="home">← Übersicht</button>
       <span class="pill c-${r.condition}">${c.label} · Nr. ${esc(r.runNo)}</span></div>
     <p class="sync" id="sync"></p>
+    <div class="ns" id="ns">${instructionHtml(r)}</div>
     ${renderPhase(r)}
     <section class="card"><h2>Kopfdaten</h2>
       <p class="muted">* Pflichtfeld</p>
@@ -688,7 +740,7 @@ function renderRun(r) {
         ${field(r, 'time', 'Uhrzeit *', 'time')}
         ${field(r, 'roomTempStart', 'Raumtemperatur Start [°C] *', 'text', 'inputmode="decimal"')}
         ${phase(r) === 'recovery' ? '' : field(r, 'roomTempEnd', 'Raumtemperatur Ende [°C] *', 'text', 'inputmode="decimal"')}
-        ${field(r, 'humidity', 'Luftfeuchtigkeit [%] *', 'text', 'inputmode="decimal"')}
+        ${field(r, 'humidity', HUMIDITY_REQUIRED ? 'Luftfeuchtigkeit [%] *' : 'Luftfeuchtigkeit [%] (empfohlen)', 'text', 'inputmode="decimal"')}
         ${field(r, 'sensorPosition', 'Sensorposition *', 'text', '', true)}
         ${field(r, 'clothing', 'Kleidung (immer gleich) *', 'text', 'placeholder="z. B. T-Shirt, kurze Hose"', true)}
         ${field(r, 'training', 'Training (Art, Dauer, Intensität)', 'text', 'placeholder="z. B. 30 Min. Joggen, mittel"', true)}
@@ -1119,6 +1171,12 @@ const actions = {
   new(b) { newRun(b.dataset.cond); },
   sensorOn() {
     const r = getRun(view.id); r.sensorOn = Date.now(); persist(r); render();
+  },
+  gotoField(b) {
+    const el = document.getElementById('f-' + b.dataset.key);
+    if (!el) return;
+    el.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    el.focus();
   },
   restStart() {
     const r = getRun(view.id);

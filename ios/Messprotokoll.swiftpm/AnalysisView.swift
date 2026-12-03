@@ -214,7 +214,7 @@ struct AnalysisView: View {
                 }
                 .padding()
             }
-            .background(Color(uiColor: .systemGroupedBackground))
+            .background(Theme.pageBackground)
             .navigationTitle("Auswertung")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

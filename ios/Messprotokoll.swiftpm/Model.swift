@@ -12,6 +12,8 @@ let settleMinutes = 5
 let sensorLeadMinutes = 15
 /// Mindestanzahl Durchläufe pro Bedingung
 let targetRuns = 3
+/// Luftfeuchtigkeit ist Pflichtfeld. Auf false setzen, dann wird sie nur empfohlen und blockiert nichts.
+let humidityRequired = true
 /// Sensorposition: immer gleich
 let defaultSensorPosition = "links, etwas seitlich unterhalb der Brust"
 /// Version der Sicherungsdatei (Version 1 war die alte Skala −3 … +3)
@@ -194,6 +196,8 @@ struct Rating: Codable, Equatable {
 struct ChecklistItem: Identifiable {
     let label: String
     let ok: Bool
+    /// false = nur empfohlen, blockiert nichts
+    var required: Bool = true
     var id: String { label }
 }
 
@@ -330,7 +334,7 @@ struct Backup: Codable {
 
 // MARK: - Pflichtfelder
 
-private func isFilled(_ s: String) -> Bool {
+func isFilled(_ s: String) -> Bool {
     !s.trimmingCharacters(in: .whitespaces).isEmpty
 }
 
@@ -344,7 +348,8 @@ extension Run {
             ChecklistItem(label: "Sensorposition", ok: isFilled(sensorPosition)),
             ChecklistItem(label: "Kleidung", ok: isFilled(clothing)),
             ChecklistItem(label: "Raumtemperatur Start", ok: parseNumber(roomTempStart) != nil),
-            ChecklistItem(label: "Luftfeuchtigkeit", ok: parseNumber(humidity) != nil),
+            ChecklistItem(label: humidityRequired ? "Luftfeuchtigkeit" : "Luftfeuchtigkeit (empfohlen)",
+                          ok: parseNumber(humidity) != nil, required: humidityRequired),
         ]
     }
 
@@ -353,8 +358,13 @@ extension Run {
         [ChecklistItem(label: "Raumtemperatur Ende", ok: parseNumber(roomTempEnd) != nil)]
     }
 
-    var startComplete: Bool { startChecklist.allSatisfy { $0.ok } }
-    var endComplete: Bool { endChecklist.allSatisfy { $0.ok } }
+    var startComplete: Bool { startChecklist.allSatisfy { $0.ok || !$0.required } }
+    var endComplete: Bool { endChecklist.allSatisfy { $0.ok || !$0.required } }
+
+    /// Was vor der Ruhemessung noch fehlt (nur Pflichtfelder)
+    var missingStart: [String] { startChecklist.filter { !$0.ok && $0.required }.map { $0.label } }
+    /// Was zum Abschließen noch fehlt
+    var missingEnd: [String] { endChecklist.filter { !$0.ok && $0.required }.map { $0.label } }
 }
 
 // MARK: - Hilfsfunktionen

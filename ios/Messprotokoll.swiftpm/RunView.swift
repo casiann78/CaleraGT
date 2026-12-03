@@ -36,6 +36,8 @@ struct PrimaryAction {
     let icon: String
     /// Gesperrt, solange Pflichtfelder fehlen
     var disabled: Bool = false
+    /// Grund, warum der Knopf gesperrt ist
+    var hint: String = ""
     let perform: () -> Void
 }
 
@@ -53,6 +55,8 @@ struct RunView: View {
     @State private var confirm: ConfirmKind?
     @State private var showAbort = false
     @State private var abortReason = ""
+    @State private var showWizard = false
+    @State private var wizardStart = 0
 
     var body: some View {
         if let run = store.run(runId) {
@@ -84,7 +88,11 @@ struct RunView: View {
                 notesForm(r)
             }
         }
-        .background(Color(uiColor: .systemGroupedBackground))
+        .background(Theme.pageBackground)
+        .fullScreenCover(isPresented: $showWizard) {
+            FieldWizardView(runId: runId, startIndex: wizardStart)
+                .environmentObject(store)
+        }
         .navigationTitle("\(r.condition.label) · Nr. \(r.runNo)")
         .navigationBarTitleDisplayMode(.inline)
         .alert(confirm?.title ?? "",
@@ -111,6 +119,56 @@ struct RunView: View {
 
     // MARK: Reiter „Ablauf“
 
+    /// Große Anweisung: was du jetzt tun sollst
+    private func instructionHeader(_ r: Run) -> some View {
+        let text = instruction(for: r)
+        return BigHeading(title: text.title, subtitle: text.detail)
+            .padding(.top, 4)
+    }
+
+    private func instruction(for r: Run) -> (title: String, detail: String) {
+        switch r.phase {
+        case .setup:
+            return ("Jetzt: Sensor anlegen",
+                    "Leg den Sensor an (\(r.sensorPosition.isEmpty ? defaultSensorPosition : r.sensorPosition)) und starte das Logging im CORE Research Tool. Tippe danach unten auf „Sensor angelegt“. Die Angaben zum Versuch kannst du währenddessen eintragen.")
+        case .sensor:
+            if r.startComplete {
+                return ("Alles bereit: Ruhemessung starten",
+                        "Setz dich ruhig hin. Tippe unten auf „Ruhemessung starten“.")
+            }
+            let missing = r.missingStart.joined(separator: ", ")
+            return ("Es fehlt noch: \(missing)",
+                    "Trag das ein, dann kannst du die Ruhemessung starten. Tippe auf „Jetzt eintragen“.")
+        case .rest:
+            return ("Jetzt: ruhig sitzen",
+                    "Das ist die Ruhemessung: Sitz 10–15 Minuten ruhig mit dem Sensor. So wird dein Ausgangswert vor dem Sport aufgezeichnet. Bewerte am Ende kurz dein Gefühl.")
+        case .afterRest:
+            return ("Jetzt: Sport machen",
+                    "Mach deinen Sport (z. B. 30 Minuten, immer gleiche Intensität). Tippe unten auf „Sport starten“.")
+        case .sport:
+            return ("Sport läuft",
+                    "Wenn du fertig bist, tippe auf „Sport beendet“ und geh sofort in den Messbereich.")
+        case .ready:
+            return ("Jetzt: in den Messbereich",
+                    "Geh sofort dorthin, wo du die \(measureMinutes) Minuten misst. Tippe dort auf „Zeitpunkt 0 bestätigen“.")
+        case .recovery:
+            if r.allSlotsRated {
+                if r.endComplete {
+                    return ("Alles erfasst", "Tippe unten auf „Durchlauf abschließen“.")
+                }
+                return ("Es fehlt noch: \(r.missingEnd.joined(separator: ", "))",
+                        "Miss die Raumtemperatur am Ende und trag sie unten ein.")
+            }
+            return ("Jetzt: ruhig sitzen bleiben",
+                    "Wenn die Erinnerung kommt, beantworte beide Fragen: erst Thermal Sensation, dann Thermal Comfort.")
+        case .done:
+            return ("Durchlauf fertig",
+                    "Exportiere die Daten über das Zahnrad auf der Startseite. Die Sensor-CSV kommt unverändert in den Ordner data/raw.")
+        case .aborted:
+            return ("Abgebrochen", "Der Durchlauf bleibt gespeichert.")
+        }
+    }
+
     private func procedure(_ r: Run) -> some View {
         ScrollView {
             VStack(spacing: 16) {
@@ -119,6 +177,7 @@ struct RunView: View {
                                text: "Abgebrochen um \(timeString(r.abortedAt))" + (r.abortReason.isEmpty ? "" : ": " + r.abortReason) + ". Der Durchlauf bleibt gespeichert und wird beim Export als „aborted“ markiert.",
                                color: Color.red)
                 } else {
+                    instructionHeader(r)
                     StepIndicator(current: r.stepIndex, color: r.condition.color)
                         .card()
                     phaseCard(r)
@@ -168,8 +227,11 @@ struct RunView: View {
                 Text("Die ersten ca. \(settleMinutes) Min. nach dem Anlegen werden bei der Auswertung verworfen. Logging Mode im CORE Research Tool starten.")
                     .font(.footnote)
                     .foregroundStyle(.secondary)
-                Text("Danach die Kopfdaten ausfüllen (Pflichtfelder).")
-                    .font(.subheadline)
+                Button("Angaben eintragen") {
+                    wizardStart = WizardStep.firstIncomplete(r)
+                    showWizard = true
+                }
+                .buttonStyle(OutlinePillStyle())
             }
 
         case .sensor:
@@ -182,14 +244,20 @@ struct RunView: View {
                     ChecklistRow(done: item.ok, text: item.label)
                 }
                 if !r.startComplete {
-                    Button("Kopfdaten ausfüllen") { tab = .details }
-                        .buttonStyle(.bordered)
+                    Button("Jetzt eintragen") {
+                        wizardStart = WizardStep.firstIncomplete(r)
+                        showWizard = true
+                    }
+                    .buttonStyle(OutlinePillStyle())
                 }
             }
 
         case .rest:
             PhaseCard(icon: "figure.mind.and.body", title: "Ruhemessung", color: color) {
                 BigClock(since: r.restStart, caption: "seit \(timeString(r.restStart)) · Ziel 10–15 Min.")
+                Text("Ruhig sitzen, nicht bewegen. Das liefert den Ausgangswert vor dem Sport, mit dem du die Werte danach vergleichst.")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
                 restRatingRow(r)
             }
 
@@ -299,20 +367,23 @@ struct RunView: View {
     @ViewBuilder
     private func actionBar(_ r: Run) -> some View {
         if let action = primaryAction(r) {
-            Button {
-                action.perform()
-            } label: {
-                Label(action.title, systemImage: action.icon)
-                    .font(.headline)
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 6)
+            VStack(spacing: 8) {
+                if action.disabled && !action.hint.isEmpty {
+                    Text(action.hint)
+                        .font(.footnote)
+                        .foregroundStyle(Color.red)
+                        .multilineTextAlignment(.center)
+                }
+                Button {
+                    action.perform()
+                } label: {
+                    Label(action.title, systemImage: action.icon)
+                }
+                .buttonStyle(PillButtonStyle())
+                .disabled(action.disabled)
             }
-            .buttonStyle(.borderedProminent)
-            .controlSize(.large)
-            .disabled(action.disabled)
-            .tint(r.condition.color)
-            .padding(.horizontal)
-            .padding(.vertical, 10)
+            .padding(.horizontal, 20)
+            .padding(.vertical, 12)
             .background(.bar)
         }
     }
@@ -324,7 +395,8 @@ struct RunView: View {
                 store.startSensor(runId)
             }
         case .sensor:
-            return PrimaryAction(title: "Ruhemessung starten", icon: "play.fill", disabled: !r.startComplete) {
+            return PrimaryAction(title: "Ruhemessung starten", icon: "play.fill", disabled: !r.startComplete,
+                                 hint: "Noch nicht möglich. Es fehlt: " + r.missingStart.joined(separator: ", ")) {
                 store.startRest(runId)
             }
         case .rest:
@@ -345,7 +417,8 @@ struct RunView: View {
             }
         case .recovery:
             guard r.allSlotsRated else { return nil }
-            return PrimaryAction(title: "Durchlauf abschließen", icon: "checkmark.circle.fill", disabled: !r.endComplete) {
+            return PrimaryAction(title: "Durchlauf abschließen", icon: "checkmark.circle.fill", disabled: !r.endComplete,
+                                 hint: "Noch nicht möglich. Es fehlt: " + r.missingEnd.joined(separator: ", ")) {
                 store.finish(runId)
             }
         case .done, .aborted:

@@ -9,14 +9,18 @@ struct CardBackground: ViewModifier {
             .padding(16)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(
-                RoundedRectangle(cornerRadius: 18, style: .continuous)
-                    .fill(Color(uiColor: .secondarySystemGroupedBackground))
+                RoundedRectangle(cornerRadius: Theme.corner, style: .continuous)
+                    .fill(Color(uiColor: .systemBackground))
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: Theme.corner, style: .continuous)
+                    .stroke(Theme.border, lineWidth: 1)
             )
     }
 }
 
 extension View {
-    /// Abgerundete Karte auf grauem Hintergrund
+    /// Abgerundete Karte mit dünnem Rand auf weißem Hintergrund
     func card() -> some View {
         modifier(CardBackground())
     }

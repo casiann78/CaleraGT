@@ -61,7 +61,7 @@ struct RatingView: View {
                 proxy.scrollTo("top", anchor: .top)
             }
         }
-        .background(Color(uiColor: .systemGroupedBackground))
+        .background(Theme.pageBackground)
         .onAppear {
             UINotificationFeedbackGenerator().notificationOccurred(.warning)
         }
