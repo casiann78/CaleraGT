@@ -27,6 +27,7 @@ Wichtig: Nach einer Änderung an Skalen, Zeitpunkten oder Spalten auch `app/inde
 | Farben, Knöpfe, Karten, Überschriften | `Theme.swift`, `Components.swift` | `Theme.blue`, `Theme.mint`, `Theme.coral`, `PillButtonStyle`, `BigHeading`, `CardBackground` |
 | Farben der Bewertungsstufen | `Model.swift` | `sensationColor`, `comfortColor` |
 | Dunkel, Hell oder System | `MessprotokollApp.swift` | `scheme` (Standard: dunkel) |
+| Haptik (welches Gefühl wann) | `Haptics.swift`, `Store.swift`, `Theme.swift` | `Haptics.tap/step/strong/select/success/warning`; die Aufrufe stehen in den Funktionen von `Store.swift` und in den Knopfstilen in `Theme.swift` |
 | Eingabefelder (Kopfdaten) | `RunView.swift` | `detailsForm` |
 | Texte und Knöpfe im Ablauf | `RunView.swift` | `phaseCard`, `primaryAction` |
 | Bewertungs-Bildschirm | `RatingView.swift` | ganze Datei |

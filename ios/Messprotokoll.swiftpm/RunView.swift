@@ -76,6 +76,7 @@ struct RunView: View {
                 }
             }
             .pickerStyle(.segmented)
+            .onChange(of: tab) { _ in Haptics.select() }
             .padding(.horizontal)
             .padding(.vertical, 8)
 
@@ -209,6 +210,7 @@ struct RunView: View {
                 }
             }
             .padding()
+            .animation(.spring(response: 0.4, dampingFraction: 0.85), value: r.phaseTitle)
         }
         .scrollDismissesKeyboard(.interactively)
         .safeAreaInset(edge: .bottom) {

@@ -32,6 +32,8 @@ struct FieldWizardView: View {
     let runId: String
     @State private var index: Int
     @State private var customPosition = false
+    /// Richtung des letzten Schritts (für die Bewegung beim Wechsel)
+    @State private var forward = true
     @FocusState private var focused: Bool
 
     init(runId: String, startIndex: Int) {
@@ -65,6 +67,8 @@ struct FieldWizardView: View {
                 .padding(.horizontal, 20)
                 .padding(.top, 28)
                 .padding(.bottom, 20)
+                .id(index)
+                .transition(stepTransition)
             }
             .scrollDismissesKeyboard(.interactively)
 
@@ -122,7 +126,7 @@ struct FieldWizardView: View {
                 } label: {
                     ChoiceCard(title: "Wie vorgegeben", subtitle: defaultSensorPosition, selected: isDefault)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(PressableStyle())
                 Button {
                     customPosition = true
                     if r.sensorPosition == defaultSensorPosition {
@@ -131,7 +135,7 @@ struct FieldWizardView: View {
                 } label: {
                     ChoiceCard(title: "Andere Stelle", subtitle: "Dann beschreibe sie unten genau.", selected: !isDefault)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(PressableStyle())
                 if !isDefault {
                     bigText("Stelle beschreiben", text: binding(\.sensorPosition))
                 }
@@ -177,11 +181,23 @@ struct FieldWizardView: View {
 
     // MARK: Navigation
 
+    private var stepTransition: AnyTransition {
+        .asymmetric(
+            insertion: .move(edge: forward ? .trailing : .leading).combined(with: .opacity),
+            removal: .move(edge: forward ? .leading : .trailing).combined(with: .opacity)
+        )
+    }
+
     private func next() {
         if isLast {
+            Haptics.success()
             dismiss()
         } else {
-            index += 1
+            Haptics.select()
+            forward = true
+            withAnimation(.spring(response: 0.4, dampingFraction: 0.85)) {
+                index += 1
+            }
         }
     }
 
@@ -189,7 +205,11 @@ struct FieldWizardView: View {
         if index == 0 {
             dismiss()
         } else {
-            index -= 1
+            Haptics.step()
+            forward = false
+            withAnimation(.spring(response: 0.4, dampingFraction: 0.85)) {
+                index -= 1
+            }
         }
     }
 

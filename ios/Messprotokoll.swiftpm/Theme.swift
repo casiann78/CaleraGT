@@ -41,7 +41,12 @@ struct PillButtonStyle: ButtonStyle {
             .frame(maxWidth: .infinity)
             .padding(.vertical, 18)
             .background(Capsule().fill(isEnabled ? Color.primary : Color.secondary.opacity(0.4)))
-            .opacity(configuration.isPressed ? 0.8 : 1)
+            .scaleEffect(configuration.isPressed ? 0.97 : 1)
+            .opacity(configuration.isPressed ? 0.85 : 1)
+            .animation(.spring(response: 0.25, dampingFraction: 0.7), value: configuration.isPressed)
+            .onChange(of: configuration.isPressed) { pressed in
+                if pressed && isEnabled { Haptics.tap() }
+            }
     }
 }
 
@@ -54,7 +59,27 @@ struct OutlinePillStyle: ButtonStyle {
             .frame(maxWidth: .infinity)
             .padding(.vertical, 16)
             .background(Capsule().stroke(Color.secondary.opacity(0.5), lineWidth: 1.5))
-            .opacity(configuration.isPressed ? 0.7 : 1)
+            .scaleEffect(configuration.isPressed ? 0.97 : 1)
+            .opacity(configuration.isPressed ? 0.8 : 1)
+            .animation(.spring(response: 0.25, dampingFraction: 0.7), value: configuration.isPressed)
+            .onChange(of: configuration.isPressed) { pressed in
+                if pressed { Haptics.tap() }
+            }
+    }
+}
+
+/// Karten und Kacheln: federn beim Drücken leicht ein, auf Wunsch mit leichtem Tippen
+struct PressableStyle: ButtonStyle {
+    var haptic: Bool = true
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .scaleEffect(configuration.isPressed ? 0.97 : 1)
+            .opacity(configuration.isPressed ? 0.9 : 1)
+            .animation(.spring(response: 0.25, dampingFraction: 0.7), value: configuration.isPressed)
+            .onChange(of: configuration.isPressed) { pressed in
+                if pressed && haptic { Haptics.tap() }
+            }
     }
 }
 

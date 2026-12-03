@@ -110,14 +110,17 @@ final class Store: ObservableObject {
 
     /// Sensor wurde angelegt: ab jetzt laufen die ersten ca. 5 Min., die bei der Auswertung verworfen werden
     func startSensor(_ id: String) {
+        Haptics.step()
         update(id) { $0.sensorOn = Date().ms }
     }
 
     func startRest(_ id: String) {
+        Haptics.step()
         update(id) { $0.restStart = Date().ms }
     }
 
     func endRest(_ id: String) {
+        Haptics.step()
         update(id) { $0.restEnd = Date().ms }
         if run(id)?.ratings["rest"] == nil {
             ratingPrompt = RatingPrompt(runId: id, slot: "rest")
@@ -125,21 +128,25 @@ final class Store: ObservableObject {
     }
 
     func startSport(_ id: String) {
+        Haptics.step()
         update(id) { $0.sportStart = Date().ms }
     }
 
     func endSport(_ id: String) {
+        Haptics.step()
         update(id) { $0.sportEnd = Date().ms }
     }
 
     /// Zeitpunkt 0: Die 30-Minuten-Messung beginnt, Erinnerungen werden geplant
     func confirmT0(_ id: String) {
+        Haptics.strong()
         update(id) { $0.t0 = Date().ms }
         if let r = run(id) { scheduleReminders(r) }
         ratingPrompt = RatingPrompt(runId: id, slot: "0")
     }
 
     func storeRating(_ p: RatingPrompt, sensation: Int?, comfort: Int?, skipped: Bool) {
+        if skipped { Haptics.warning() } else { Haptics.success() }
         let now = Date().ms
         update(p.runId) { r in
             var entry = Rating(sensation: skipped ? nil : sensation, comfort: skipped ? nil : comfort,
@@ -154,11 +161,13 @@ final class Store: ObservableObject {
     }
 
     func finish(_ id: String) {
+        Haptics.success()
         update(id) { $0.finished = true }
         cancelReminders(runId: id, slots: ratingSlots.map { String($0) })
     }
 
     func abort(_ id: String, reason: String) {
+        Haptics.warning()
         update(id) {
             $0.aborted = true
             $0.abortReason = reason
@@ -169,6 +178,7 @@ final class Store: ObservableObject {
     }
 
     func delete(_ id: String) {
+        Haptics.warning()
         cancelReminders(runId: id, slots: ratingSlots.map { String($0) })
         runs.removeAll { $0.id == id }
         save()

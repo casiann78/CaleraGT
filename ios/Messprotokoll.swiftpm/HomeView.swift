@@ -14,7 +14,7 @@ struct HomeView: View {
 
     var body: some View {
         ScrollView {
-            VStack(spacing: 20) {
+            VStack(spacing: 24) {
                 if let error = store.saveError {
                     BannerView(icon: "exclamationmark.triangle.fill", text: error, color: Theme.coral)
                 }
@@ -26,7 +26,7 @@ struct HomeView: View {
                                    text: "Erinnerungen kommen eventuell nicht an. Tippen zum Prüfen.",
                                    color: Theme.amber)
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(PressableStyle())
                 }
                 if let active = store.runs.first(where: { $0.isActive }) {
                     ActiveRunCard(run: active)
@@ -98,7 +98,7 @@ struct ActiveRunCard: View {
                     .fill(run.condition.color)
             )
         }
-        .buttonStyle(.plain)
+        .buttonStyle(PressableStyle())
     }
 }
 
@@ -113,7 +113,7 @@ struct ProgressOverview: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             HStack {
-                Text("Fortschritt").font(.headline)
+                Text("Fortschritt").font(.title3.bold())
                 Spacer()
                 Text("\(totalDone) von \(targetRuns * Condition.allCases.count) Messungen")
                     .font(.subheadline)
@@ -143,6 +143,7 @@ struct ProgressRing: View {
                     .trim(from: 0, to: min(1, Double(done) / Double(targetRuns)))
                     .stroke(condition.color, style: StrokeStyle(lineWidth: 10, lineCap: .round))
                     .rotationEffect(.degrees(-90))
+                    .animation(.easeOut(duration: 0.6), value: done)
                 if done >= targetRuns {
                     Image(systemName: "checkmark")
                         .font(.title3.bold())
@@ -194,7 +195,7 @@ struct NewRunButtons: View {
                                 .fill(c.color)
                         )
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(PressableStyle())
                 }
             }
         }
@@ -223,7 +224,7 @@ struct ConditionRunList: View {
                     NavigationLink(value: r.id) {
                         RunRow(run: r)
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(PressableStyle())
                     if r.id != list.last?.id {
                         Divider()
                     }
@@ -332,6 +333,7 @@ struct SettingsView: View {
                         Text("System").tag("system")
                     }
                     .pickerStyle(.segmented)
+                    .onChange(of: appearance) { _ in Haptics.select() }
                 }
 
                 NotificationSection()

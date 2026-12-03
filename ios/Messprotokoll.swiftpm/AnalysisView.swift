@@ -153,6 +153,7 @@ struct AnalysisView: View {
                         }
                     }
                     .pickerStyle(.segmented)
+                    .onChange(of: kind) { _ in Haptics.select() }
 
                     let points = meanPoints(store.runs, kind: kind)
                     if points.isEmpty {

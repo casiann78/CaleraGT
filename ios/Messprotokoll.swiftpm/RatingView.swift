@@ -43,7 +43,7 @@ struct RatingView: View {
                             } label: {
                                 optionLabel(option)
                             }
-                            .buttonStyle(.plain)
+                            .buttonStyle(PressableStyle(haptic: false))
                             .accessibilityLabel("\(option.label)")
                         }
                     }
@@ -63,7 +63,7 @@ struct RatingView: View {
         }
         .background(Theme.pageBackground)
         .onAppear {
-            UINotificationFeedbackGenerator().notificationOccurred(.warning)
+            Haptics.warning()
         }
         .confirmationDialog("Diesen Zeitpunkt als „nicht bewertet“ speichern? Das lässt sich nicht rückgängig machen.",
                             isPresented: $confirmSkip, titleVisibility: .visible) {
@@ -151,7 +151,10 @@ struct RatingView: View {
         if let s = sensation {
             store.storeRating(prompt, sensation: s, comfort: value, skipped: false)
         } else {
-            sensation = value
+            Haptics.select()
+            withAnimation(.spring(response: 0.35, dampingFraction: 0.85)) {
+                sensation = value
+            }
         }
     }
 

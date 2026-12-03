@@ -6,7 +6,7 @@ import Charts
 struct CardBackground: ViewModifier {
     func body(content: Content) -> some View {
         content
-            .padding(16)
+            .padding(20)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(
                 RoundedRectangle(cornerRadius: Theme.corner, style: .continuous)
@@ -292,6 +292,7 @@ struct FeelingCard: View {
                 }
             }
             .pickerStyle(.segmented)
+            .onChange(of: kind) { _ in Haptics.select() }
             Text(kind.yTitle)
                 .font(.caption)
                 .foregroundStyle(.secondary)
