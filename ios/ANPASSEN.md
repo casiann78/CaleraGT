@@ -21,6 +21,10 @@ Wichtig: Nach einer Änderung an Skalen, Zeitpunkten oder Spalten auch `app/inde
 | Zieltemperaturen und Farben je Bedingung | `Model.swift` | `enum Condition` (`target`, `minTemp`, `maxTemp`, `color`) |
 | Sicherheitsgrenzen 8–30 °C, Warnungen | `Model.swift` | `warnings(for:)` |
 | Pflichtfelder | `Model.swift` | `startChecklist`, `endChecklist` |
+| Luftfeuchtigkeit nur empfehlen statt verlangen | `Model.swift` | oben: `humidityRequired` auf `false` setzen (in der Web-App `HUMIDITY_REQUIRED` in `app/index.html`) |
+| Große Anweisung „Jetzt: …“ im Ablauf | `RunView.swift` | `instruction(for:)` |
+| Eingabe der Angaben Schritt für Schritt | `FieldWizardView.swift` | ganze Datei |
+| Farben, Knöpfe, Karten, Überschriften | `Theme.swift`, `Components.swift` | `PillButtonStyle`, `BigHeading`, `CardBackground` |
 | Eingabefelder (Kopfdaten) | `RunView.swift` | `detailsForm` |
 | Texte und Knöpfe im Ablauf | `RunView.swift` | `phaseCard`, `primaryAction` |
 | Bewertungs-Bildschirm | `RatingView.swift` | ganze Datei |

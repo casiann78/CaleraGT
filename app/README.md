@@ -7,6 +7,7 @@ Messgerät: **CORE Sensor** von greenTEG. Die Gefühlsskalen folgen **ISO 10551:
 ## Was die App macht
 
 - **Pflichtfelder** pro Durchlauf (mit * markiert): Bedingung, Durchlauf-Nr., Datum, Uhrzeit, Sensorposition (vorbelegt mit „links, etwas seitlich unterhalb der Brust“), Kleidung (immer gleich, wird vom letzten Durchlauf übernommen), Raumtemperatur Start und Ende, Luftfeuchtigkeit. Die Ruhemessung lässt sich erst starten, wenn alles außer der Raumtemperatur am Ende ausgefüllt ist, und der Durchlauf lässt sich erst abschließen, wenn auch diese eingetragen ist. Optional: Training, Ort, Name der Sensor-CSV, Notizen.
+- **Klare Anweisung:** Oben im Durchlauf steht groß, was du jetzt tun sollst. Fehlen Pflichtangaben, steht dort genau, welche. Ein Tipp auf den Eintrag springt zum Feld. Der Knopf bleibt gesperrt und nennt den Grund.
 - **Ablauf mit Uhrzeiten**: **Sensor anlegen** (ca. 15 Min. vor dem Versuch, die ersten ca. 5 Min. werden bei der Auswertung verworfen) → Ruhemessung → Sport → **Zeitpunkt 0 bestätigen** → 30 Min. Messung.
 - **Gefühl getrennt erfassen**, bei Ruhe, 0, 5, 10, 15, 20, 25 und 30 Min., jeweils in zwei Schritten:
   1. **Thermal Sensation** („Ich fühle mich …“): +4 sehr heiß, +3 heiß, +2 warm, +1 leicht warm, 0 neutral, −1 leicht kühl, −2 kühl, −3 kalt, −4 sehr kalt
