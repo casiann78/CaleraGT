@@ -31,7 +31,7 @@ struct RatingView: View {
                         TimelineView(.periodic(from: .now, by: 1)) { context in
                             let late = lateText(now: context.date)
                             if !late.isEmpty {
-                                BannerView(icon: "clock.badge.exclamationmark", text: late, color: Color.red)
+                                BannerView(icon: "clock.badge.exclamationmark", text: late, color: Theme.coral)
                             }
                         }
                     }
@@ -78,7 +78,7 @@ struct RatingView: View {
         VStack(spacing: 10) {
             Text(isRest ? "In Ruhe" : "Minute \(prompt.slot)")
                 .font(.subheadline.bold())
-                .foregroundStyle(Color.white)
+                .foregroundStyle(Color.black)
                 .padding(.horizontal, 14)
                 .padding(.vertical, 6)
                 .background(Capsule().fill(conditionColor))
@@ -96,29 +96,32 @@ struct RatingView: View {
         .padding(.top, 20)
     }
 
+    /// Zeile im dunklen Stil: farbiger Kreis mit Zahl, daneben der Text
     private func optionLabel(_ option: FeelingOption) -> some View {
-        HStack {
-            if step == .sensation {
-                Text(signedText(option.value))
-                    .font(.system(size: 28, weight: .bold, design: .rounded).monospacedDigit())
-                    .frame(width: 64, alignment: .leading)
-                Text(option.label)
-                    .font(.title3.weight(.semibold))
-                Spacer()
-            } else {
-                Spacer()
-                Text(option.label)
-                    .font(.title3.weight(.semibold))
-                Spacer()
+        HStack(spacing: 14) {
+            ZStack {
+                Circle()
+                    .fill(scaleColor(step, option.value))
+                    .frame(width: 48, height: 48)
+                Text(step == .sensation ? signedText(option.value) : String(option.value))
+                    .font(.system(size: 20, weight: .bold, design: .rounded))
+                    .foregroundStyle(Color.black)
             }
+            Text(option.label)
+                .font(.title3.weight(.semibold))
+                .foregroundStyle(Color.primary)
+            Spacer()
         }
-        .foregroundStyle(Color.white)
-        .padding(.horizontal, 20)
-        .padding(.vertical, 14)
+        .padding(.horizontal, 16)
+        .padding(.vertical, 12)
         .frame(maxWidth: .infinity)
         .background(
-            RoundedRectangle(cornerRadius: 16, style: .continuous)
-                .fill(scaleColor(step, option.value).gradient)
+            RoundedRectangle(cornerRadius: Theme.corner, style: .continuous)
+                .fill(Theme.card)
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: Theme.corner, style: .continuous)
+                .stroke(Theme.border, lineWidth: 1)
         )
     }
 

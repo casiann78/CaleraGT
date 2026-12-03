@@ -10,7 +10,7 @@ struct CardBackground: ViewModifier {
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(
                 RoundedRectangle(cornerRadius: Theme.corner, style: .continuous)
-                    .fill(Color(uiColor: .systemBackground))
+                    .fill(Theme.card)
             )
             .overlay(
                 RoundedRectangle(cornerRadius: Theme.corner, style: .continuous)
@@ -81,7 +81,7 @@ struct ChecklistRow: View {
     var body: some View {
         HStack(spacing: 10) {
             Image(systemName: done ? "checkmark.circle.fill" : "circle")
-                .foregroundStyle(done ? Color.green : Color.secondary)
+                .foregroundStyle(done ? Theme.mint : Color.secondary)
             Text(text)
                 .foregroundStyle(done ? Color.secondary : Color.primary)
         }
@@ -108,11 +108,11 @@ struct StepIndicator: View {
                         if i < current {
                             Image(systemName: "checkmark")
                                 .font(.caption.bold())
-                                .foregroundStyle(Color.white)
+                                .foregroundStyle(Color.black)
                         } else {
                             Text("\(i + 1)")
                                 .font(.caption.bold())
-                                .foregroundStyle(i == current ? Color.white : Color.secondary)
+                                .foregroundStyle(i == current ? Color.black : Color.secondary)
                         }
                     }
                     Text(Self.steps[i])
@@ -220,7 +220,7 @@ struct SlotChip: View {
             Text(rating == nil ? "·" : sensationText(rating))
                 .font(.headline.monospacedDigit())
         }
-        .foregroundStyle(rating?.sensation != nil ? Color.white : Color.primary)
+        .foregroundStyle(rating?.sensation != nil ? Color.black : Color.primary)
         .frame(maxWidth: .infinity)
         .padding(.vertical, 8)
         .background(
@@ -229,7 +229,7 @@ struct SlotChip: View {
         )
         .overlay(
             RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .stroke(due ? Color.red : Color.clear, lineWidth: 2)
+                .stroke(due ? Theme.coral : Color.clear, lineWidth: 2)
         )
     }
 }
@@ -406,7 +406,7 @@ struct RatingRow: View {
     private func chip(_ text: String, color: Color, filled: Bool) -> some View {
         Text(text)
             .font(.caption.bold())
-            .foregroundStyle(filled ? Color.white : Color.secondary)
+            .foregroundStyle(filled ? Color.black : Color.secondary)
             .padding(.horizontal, 8)
             .padding(.vertical, 3)
             .background(Capsule().fill(color))
@@ -433,7 +433,7 @@ struct RatingRow: View {
                 if !delayText.isEmpty {
                     Text(delayText)
                         .font(.caption2)
-                        .foregroundStyle(Color.orange)
+                        .foregroundStyle(Theme.amber)
                 }
             }
         }

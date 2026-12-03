@@ -41,7 +41,17 @@ final class NotificationDelegate: NSObject, UNUserNotificationCenterDelegate {
 struct ContentView: View {
     @EnvironmentObject var store: Store
     @Environment(\.scenePhase) private var scenePhase
+    @AppStorage("appearance") private var appearance = "dark"
     private let timer = Timer.publish(every: 1, on: .main, in: .common).autoconnect()
+
+    /// Dunkel ist Standard, in den Einstellungen umschaltbar
+    private var scheme: ColorScheme? {
+        switch appearance {
+        case "light": return .light
+        case "system": return nil
+        default: return .dark
+        }
+    }
 
     var body: some View {
         NavigationStack(path: $store.path) {
@@ -54,6 +64,8 @@ struct ContentView: View {
             RatingView(prompt: prompt)
                 .environmentObject(store)
         }
+        .preferredColorScheme(scheme)
+        .tint(Color.primary)
         .onReceive(timer) { _ in
             store.checkDue()
         }

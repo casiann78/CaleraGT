@@ -162,9 +162,9 @@ enum Condition: String, Codable, CaseIterable, Identifiable {
     /// Gleiche Farben wie in allen Diagrammen: Kalt = blau, Angenehm = grün, Warm = rot
     var color: Color {
         switch self {
-        case .kalt: return Color.blue
-        case .angenehm: return Color.green
-        case .warm: return Color.red
+        case .kalt: return Theme.blue
+        case .angenehm: return Theme.mint
+        case .warm: return Theme.coral
         }
     }
 }
@@ -519,19 +519,19 @@ extension Fmt {
     }()
 }
 
-/// Farbe für Thermal Sensation: −4 dunkelblau … 0 grau … +4 rot
+/// Farbe für Thermal Sensation: −4 violett-blau … 0 grau … +4 rot. Auf den Farben steht schwarze Schrift.
 func sensationColor(_ v: Int?) -> Color {
     guard let v = v else { return Color.secondary.opacity(0.25) }
     switch v {
-    case ...(-4): return Color.indigo
-    case -3: return Color.blue
-    case -2: return Color.cyan
-    case -1: return Color.teal
-    case 0: return Color.gray
-    case 1: return Color(red: 0.95, green: 0.70, blue: 0.20)
-    case 2: return Color.orange
-    case 3: return Color(red: 0.93, green: 0.36, blue: 0.2)
-    default: return Color.red
+    case ...(-4): return Color(red: 0.45, green: 0.40, blue: 1.00)
+    case -3: return Theme.blue
+    case -2: return Color(red: 0.10, green: 0.72, blue: 1.00)
+    case -1: return Color(red: 0.35, green: 0.88, blue: 0.90)
+    case 0: return Color(red: 0.56, green: 0.56, blue: 0.60)
+    case 1: return Theme.amber
+    case 2: return Color(red: 1.00, green: 0.60, blue: 0.20)
+    case 3: return Theme.coral
+    default: return Color(red: 1.00, green: 0.20, blue: 0.40)
     }
 }
 
@@ -539,11 +539,11 @@ func sensationColor(_ v: Int?) -> Color {
 func comfortColor(_ v: Int?) -> Color {
     guard let v = v else { return Color.secondary.opacity(0.25) }
     switch v {
-    case ...0: return Color.green
-    case 1: return Color(red: 0.95, green: 0.70, blue: 0.20)
-    case 2: return Color.orange
-    case 3: return Color(red: 0.93, green: 0.36, blue: 0.2)
-    default: return Color.red
+    case ...0: return Theme.mint
+    case 1: return Color(red: 0.70, green: 0.90, blue: 0.30)
+    case 2: return Theme.amber
+    case 3: return Color(red: 1.00, green: 0.55, blue: 0.20)
+    default: return Color(red: 1.00, green: 0.20, blue: 0.40)
     }
 }
 

@@ -102,7 +102,7 @@ struct FieldWizardView: View {
                 ForEach(warnings(for: r), id: \.self) { w in
                     BannerView(icon: w.danger ? "exclamationmark.octagon.fill" : "exclamationmark.triangle.fill",
                                text: w.text,
-                               color: w.danger ? Color.red : Color.orange)
+                               color: w.danger ? Theme.coral : Theme.amber)
                 }
 
             case .humidity:

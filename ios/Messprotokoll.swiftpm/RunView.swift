@@ -175,7 +175,7 @@ struct RunView: View {
                 if r.phase == .aborted {
                     BannerView(icon: "xmark.octagon.fill",
                                text: "Abgebrochen um \(timeString(r.abortedAt))" + (r.abortReason.isEmpty ? "" : ": " + r.abortReason) + ". Der Durchlauf bleibt gespeichert und wird beim Export als „aborted“ markiert.",
-                               color: Color.red)
+                               color: Theme.coral)
                 } else {
                     instructionHeader(r)
                     StepIndicator(current: r.stepIndex, color: r.condition.color)
@@ -189,7 +189,7 @@ struct RunView: View {
                         ForEach(w, id: \.self) { warning in
                             BannerView(icon: warning.danger ? "exclamationmark.octagon.fill" : "exclamationmark.triangle.fill",
                                        text: warning.text,
-                                       color: warning.danger ? Color.red : Color.orange)
+                                       color: warning.danger ? Theme.coral : Theme.amber)
                         }
                     }
                 }
@@ -317,7 +317,7 @@ struct RunView: View {
             }
 
         case .done:
-            PhaseCard(icon: "checkmark.seal.fill", title: "Abgeschlossen", color: Color.green) {
+            PhaseCard(icon: "checkmark.seal.fill", title: "Abgeschlossen", color: Theme.mint) {
                 Text("Zeitpunkt 0: \(dateTimeString(r.t0))")
                     .font(.subheadline)
                 Text(r.sensorFile.isEmpty
@@ -354,11 +354,11 @@ struct RunView: View {
         if store.notificationsDenied {
             BannerView(icon: "bell.slash.fill",
                        text: "Mitteilungen sind ausgeschaltet. Ohne sie kommt keine Erinnerung bei gesperrtem Handy.",
-                       color: Color.red)
+                       color: Theme.coral)
         } else {
             Label("Geplante Erinnerungen: \(store.pendingReminderCount)", systemImage: "bell")
                 .font(.footnote)
-                .foregroundStyle(store.pendingReminderCount > 0 ? Color.secondary : Color.orange)
+                .foregroundStyle(store.pendingReminderCount > 0 ? Color.secondary : Theme.amber)
         }
     }
 
@@ -371,7 +371,7 @@ struct RunView: View {
                 if action.disabled && !action.hint.isEmpty {
                     Text(action.hint)
                         .font(.footnote)
-                        .foregroundStyle(Color.red)
+                        .foregroundStyle(Theme.coral)
                         .multilineTextAlignment(.center)
                 }
                 Button {

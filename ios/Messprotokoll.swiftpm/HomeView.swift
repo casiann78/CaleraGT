@@ -16,7 +16,7 @@ struct HomeView: View {
         ScrollView {
             VStack(spacing: 20) {
                 if let error = store.saveError {
-                    BannerView(icon: "exclamationmark.triangle.fill", text: error, color: Color.red)
+                    BannerView(icon: "exclamationmark.triangle.fill", text: error, color: Theme.coral)
                 }
                 if remindersNeedAttention {
                     Button {
@@ -24,7 +24,7 @@ struct HomeView: View {
                     } label: {
                         BannerView(icon: "bell.slash.fill",
                                    text: "Erinnerungen kommen eventuell nicht an. Tippen zum Prüfen.",
-                                   color: Color.orange)
+                                   color: Theme.amber)
                     }
                     .buttonStyle(.plain)
                 }
@@ -70,36 +70,32 @@ struct HomeView: View {
     }
 }
 
-/// Karte für den Durchlauf, der gerade läuft
+/// Karte für den Durchlauf, der gerade läuft: in der Farbe der Bedingung, mit schwarzer Schrift
 struct ActiveRunCard: View {
     let run: Run
 
     var body: some View {
         NavigationLink(value: run.id) {
             HStack(spacing: 14) {
-                Image(systemName: "timer")
-                    .font(.title2)
-                    .foregroundStyle(Color.white)
-                    .frame(width: 48, height: 48)
-                    .background(Circle().fill(run.condition.color))
-                VStack(alignment: .leading, spacing: 2) {
+                VStack(alignment: .leading, spacing: 4) {
                     Text("Laufender Durchlauf")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .font(.caption.weight(.semibold))
+                        .opacity(0.7)
                     Text("\(run.condition.label) · Nr. \(run.runNo)")
-                        .font(.headline)
+                        .font(.title2.bold())
                     Text(run.phaseTitle)
-                        .font(.subheadline)
-                        .foregroundStyle(run.condition.color)
+                        .font(.subheadline.weight(.medium))
                 }
                 Spacer()
-                Image(systemName: "chevron.right")
-                    .foregroundStyle(.tertiary)
+                Image(systemName: "arrow.right")
+                    .font(.title3.bold())
             }
-            .card()
-            .overlay(
-                RoundedRectangle(cornerRadius: 18, style: .continuous)
-                    .stroke(run.condition.color, lineWidth: 2)
+            .foregroundStyle(Color.black)
+            .padding(20)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(
+                RoundedRectangle(cornerRadius: Theme.corner, style: .continuous)
+                    .fill(run.condition.color)
             )
         }
         .buttonStyle(.plain)
@@ -142,10 +138,10 @@ struct ProgressRing: View {
         VStack(spacing: 6) {
             ZStack {
                 Circle()
-                    .stroke(condition.color.opacity(0.15), lineWidth: 8)
+                    .stroke(condition.color.opacity(0.18), lineWidth: 10)
                 Circle()
                     .trim(from: 0, to: min(1, Double(done) / Double(targetRuns)))
-                    .stroke(condition.color, style: StrokeStyle(lineWidth: 8, lineCap: .round))
+                    .stroke(condition.color, style: StrokeStyle(lineWidth: 10, lineCap: .round))
                     .rotationEffect(.degrees(-90))
                 if done >= targetRuns {
                     Image(systemName: "checkmark")
@@ -153,7 +149,8 @@ struct ProgressRing: View {
                         .foregroundStyle(condition.color)
                 } else {
                     Text("\(done)/\(targetRuns)")
-                        .font(.headline.monospacedDigit())
+                        .font(.system(.title3, design: .rounded).weight(.bold))
+                        .monospacedDigit()
                 }
             }
             .frame(width: 70, height: 70)
@@ -166,33 +163,35 @@ struct ProgressRing: View {
     }
 }
 
-/// Drei große Knöpfe für einen neuen Durchlauf
+/// Drei große Kacheln für einen neuen Durchlauf: satte Farbe, schwarze Schrift
 struct NewRunButtons: View {
     @EnvironmentObject var store: Store
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text("Neuer Durchlauf").font(.headline)
+        VStack(alignment: .leading, spacing: 12) {
+            Text("Neuer Durchlauf").font(.title3.bold())
             HStack(spacing: 10) {
                 ForEach(Condition.allCases) { c in
                     Button {
                         store.newRun(c)
                     } label: {
-                        VStack(spacing: 6) {
+                        VStack(alignment: .leading, spacing: 22) {
                             Image(systemName: c.icon)
-                                .font(.title2)
-                            Text(c.label)
-                                .font(.subheadline.bold())
-                            Text(c.target)
-                                .font(.caption2)
-                                .opacity(0.9)
+                                .font(.title2.weight(.semibold))
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(c.label)
+                                    .font(.headline)
+                                Text(c.target)
+                                    .font(.caption.weight(.medium))
+                                    .opacity(0.7)
+                            }
                         }
-                        .foregroundStyle(Color.white)
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 14)
+                        .foregroundStyle(Color.black)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(16)
                         .background(
-                            RoundedRectangle(cornerRadius: 16, style: .continuous)
-                                .fill(c.color.gradient)
+                            RoundedRectangle(cornerRadius: Theme.corner, style: .continuous)
+                                .fill(c.color)
                         )
                     }
                     .buttonStyle(.plain)
@@ -253,7 +252,7 @@ struct RunRow: View {
                     if run.outlier {
                         Image(systemName: "flag.fill")
                             .font(.caption)
-                            .foregroundStyle(Color.red)
+                            .foregroundStyle(Theme.coral)
                     }
                 }
                 Text(subtitle)
@@ -292,13 +291,13 @@ struct StatusBadge: View {
     var body: some View {
         switch run.phase {
         case .done:
-            badge("fertig", Color.green)
+            badge("fertig", Theme.mint)
         case .aborted:
-            badge("abgebrochen", Color.red)
+            badge("abgebrochen", Theme.coral)
         case .setup:
             badge("angelegt", Color.gray)
         default:
-            badge("läuft", Color.blue)
+            badge("läuft", Theme.blue)
         }
     }
 
@@ -317,6 +316,7 @@ struct StatusBadge: View {
 struct SettingsView: View {
     @EnvironmentObject var store: Store
     @Environment(\.dismiss) private var dismiss
+    @AppStorage("appearance") private var appearance = "dark"
     @State private var shareItems: ShareItems?
     @State private var showImporter = false
     @State private var importMessage: String?
@@ -325,6 +325,15 @@ struct SettingsView: View {
     var body: some View {
         NavigationStack {
             List {
+                Section("Darstellung") {
+                    Picker("Darstellung", selection: $appearance) {
+                        Text("Dunkel").tag("dark")
+                        Text("Hell").tag("light")
+                        Text("System").tag("system")
+                    }
+                    .pickerStyle(.segmented)
+                }
+
                 NotificationSection()
 
                 Section {
@@ -337,7 +346,7 @@ struct SettingsView: View {
                     if noXlsx {
                         Text("Noch keine Excel-Datei möglich: Es gibt keinen abgeschlossenen Durchlauf (abgebrochene und als Ausreißer markierte zählen nicht).")
                             .font(.footnote)
-                            .foregroundStyle(Color.orange)
+                            .foregroundStyle(Theme.amber)
                     }
                     Button {
                         shareItems = store.exportFiles()
@@ -419,17 +428,17 @@ struct NotificationSection: View {
                 Spacer()
                 Text(statusText)
                     .bold()
-                    .foregroundStyle(isOK ? Color.green : Color.red)
+                    .foregroundStyle(isOK ? Theme.mint : Theme.coral)
             }
             if store.notificationStatus == .denied {
                 Text("Ohne Mitteilungen gibt es keine Erinnerung bei gesperrtem Handy.")
                     .font(.footnote)
-                    .foregroundStyle(Color.red)
+                    .foregroundStyle(Theme.coral)
             }
             ForEach(store.notificationHints, id: \.self) { hint in
                 Label(hint, systemImage: "exclamationmark.triangle.fill")
                     .font(.footnote)
-                    .foregroundStyle(Color.orange)
+                    .foregroundStyle(Theme.amber)
             }
             if store.notificationStatus == .notDetermined {
                 Button("Mitteilungen erlauben") { store.requestNotificationPermission() }
