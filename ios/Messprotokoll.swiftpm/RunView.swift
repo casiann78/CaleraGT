@@ -130,16 +130,13 @@ struct RunView: View {
     private func instruction(for r: Run) -> (title: String, detail: String) {
         switch r.phase {
         case .setup:
-            return ("Jetzt: Sensor anlegen",
-                    "Leg den Sensor an (\(r.sensorPosition.isEmpty ? defaultSensorPosition : r.sensorPosition)) und starte das Logging im CORE Research Tool. Tippe danach unten auf „Sensor angelegt“. Die Angaben zum Versuch kannst du währenddessen eintragen.")
-        case .sensor:
             if r.startComplete {
                 return ("Alles bereit: Ruhemessung starten",
-                        "Setz dich ruhig hin. Tippe unten auf „Ruhemessung starten“.")
+                        "Der Sensor ist schon angelegt. Setz dich ruhig hin und tippe unten auf „Ruhemessung starten“.")
             }
             let missing = r.missingStart.joined(separator: ", ")
             return ("Es fehlt noch: \(missing)",
-                    "Trag das ein, dann kannst du die Ruhemessung starten. Tippe auf „Jetzt eintragen“.")
+                    "Der Sensor ist schon angelegt und zeichnet auf. Trag das ein, dann kannst du die Ruhemessung starten. Tippe auf „Jetzt eintragen“.")
         case .rest:
             return ("Jetzt: ruhig sitzen",
                     "Das ist die Ruhemessung: Sitz 10–15 Minuten ruhig mit dem Sensor. So wird dein Ausgangswert vor dem Sport aufgezeichnet. Bewerte am Ende kurz dein Gefühl.")
@@ -223,23 +220,10 @@ struct RunView: View {
         let color = r.condition.color
         switch r.phase {
         case .setup:
-            PhaseCard(icon: "waveform.path.ecg", title: "Sensor anlegen", color: color) {
-                Text("Sensor anlegen: \(r.sensorPosition.isEmpty ? defaultSensorPosition : r.sensorPosition), ca. \(sensorLeadMinutes) Min. vor dem Versuch.")
-                    .font(.subheadline)
-                Text("Die ersten ca. \(settleMinutes) Min. nach dem Anlegen werden bei der Auswertung verworfen. Logging Mode im CORE Research Tool starten.")
+            PhaseCard(icon: "waveform.path.ecg", title: "Vorbereitung", color: color) {
+                Text("Der Sensor ist schon angelegt (\(r.sensorPosition.isEmpty ? defaultSensorPosition : r.sensorPosition)) und zeichnet im Logging Mode auf.")
                     .font(.footnote)
                     .foregroundStyle(.secondary)
-                Button("Angaben eintragen") {
-                    wizardStart = WizardStep.firstIncomplete(r)
-                    showWizard = true
-                }
-                .buttonStyle(OutlinePillStyle())
-            }
-
-        case .sensor:
-            PhaseCard(icon: "waveform.path.ecg", title: "Sensor angelegt", color: color) {
-                BigClock(since: r.sensorOn, caption: "seit \(timeString(r.sensorOn))")
-                SensorHints(since: r.sensorOn)
                 Text("Pflichtfelder vor der Ruhemessung")
                     .font(.subheadline.bold())
                 ForEach(r.startChecklist) { item in
@@ -393,10 +377,6 @@ struct RunView: View {
     private func primaryAction(_ r: Run) -> PrimaryAction? {
         switch r.phase {
         case .setup:
-            return PrimaryAction(title: "Sensor angelegt", icon: "waveform.path.ecg") {
-                store.startSensor(runId)
-            }
-        case .sensor:
             return PrimaryAction(title: "Ruhemessung starten", icon: "play.fill", disabled: !r.startComplete,
                                  hint: "Noch nicht möglich. Es fehlt: " + r.missingStart.joined(separator: ", ")) {
                 store.startRest(runId)
@@ -577,39 +557,5 @@ struct RunView: View {
             Text(label).font(.caption).foregroundStyle(.secondary)
             TextField(placeholder, text: text(keyPath), axis: .vertical)
         }
-    }
-}
-
-/// Live-Hinweise nach dem Anlegen des Sensors: Einschwingzeit und Wartezeit bis zum Versuch
-struct SensorHints: View {
-    let since: Double?
-
-    var body: some View {
-        TimelineView(.periodic(from: .now, by: 1)) { context in
-            let elapsed = context.date.ms - (since ?? context.date.ms)
-            VStack(alignment: .leading, spacing: 4) {
-                Text(settleText(elapsed))
-                Text(leadText(elapsed))
-            }
-            .font(.footnote)
-            .foregroundStyle(.secondary)
-            .frame(maxWidth: .infinity, alignment: .leading)
-        }
-    }
-
-    private func settleText(_ elapsed: Double) -> String {
-        let limit = Double(settleMinutes) * 60000
-        if elapsed < limit {
-            return "Einschwingzeit: noch \(durationString(limit - elapsed)). Diese ersten \(settleMinutes) Min. werden bei der Auswertung verworfen."
-        }
-        return "Einschwingzeit vorbei. Die ersten \(settleMinutes) Min. werden bei der Auswertung verworfen."
-    }
-
-    private func leadText(_ elapsed: Double) -> String {
-        let limit = Double(sensorLeadMinutes) * 60000
-        if elapsed < limit {
-            return "Versuch ca. \(sensorLeadMinutes) Min. nach dem Anlegen beginnen: noch \(durationString(limit - elapsed))."
-        }
-        return "Der Sensor ist seit \(sensorLeadMinutes) Min. angelegt, der Versuch kann beginnen."
     }
 }

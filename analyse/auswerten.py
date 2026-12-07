@@ -10,7 +10,8 @@ Umrechnung (siehe CLAUDE.md):
   Wärmefluss [W/m²]  = hf_a0 * 1.953125 / (S0 / 1000)
   Hauttemperatur [°C] = (temp_a0 - Tni_off) / 1000
   Kerntemperatur [°C] = cbt / 1000
-Die ersten 5 Min. nach Start der Aufzeichnung gelten als Einschwingzeit.
+Der Sensor wird schon vor dem Versuch getragen: Standard ist keine Einschwingzeit (--settle 0).
+Mit --settle <Min.> lassen sich die ersten Minuten der Aufzeichnung trotzdem als Einschwingzeit markieren.
 Mit --t0 (Uhrzeit laut Spalte "time") wird zusätzlich die Messphase 0-30 Min. markiert.
 """
 import argparse
@@ -22,7 +23,7 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import pandas as pd
 
-SETTLE_MIN = 5
+SETTLE_MIN = 0  # Standard, mit --settle änderbar
 MEASURE_MIN = 30
 
 
@@ -46,7 +47,7 @@ def read_core_csv(path):
     return header, df
 
 
-def convert(header, df):
+def convert(header, df, settle_min=SETTLE_MIN):
     s0 = float(header["S0"])
     tni_off = float(header.get("Tni_off", 0))
     out = pd.DataFrame()
@@ -55,18 +56,19 @@ def convert(header, df):
     out["heat_flux_wm2"] = df["hf_a0"] * 1.953125 / (s0 / 1000)
     out["skin_temp_c"] = (df["temp_a0"] - tni_off) / 1000
     out["core_temp_c"] = df["cbt"] / 1000
-    out["settling"] = out["t_s"] < SETTLE_MIN * 60  # True = verwerfen
+    out["settling"] = out["t_s"] < settle_min * 60  # True = verwerfen
     return out
 
 
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("csv")
+    ap.add_argument("--settle", type=float, default=SETTLE_MIN, help="Einschwingzeit in Minuten (Standard 0)")
     ap.add_argument("--t0", help="Zeitpunkt 0 als HH:MM:SS (Spalte 'time')")
     a = ap.parse_args()
 
     header, df = read_core_csv(a.csv)
-    out = convert(header, df)
+    out = convert(header, df, a.settle)
     name = Path(a.csv).stem
 
     if a.t0:
@@ -87,8 +89,9 @@ def main():
     ax[1].set_ylabel("Hauttemperatur [°C]")
     ax[1].set_xlabel("Minuten seit Start der Aufzeichnung")
     for a_ in ax:
-        a_.axvspan(0, SETTLE_MIN, color="grey", alpha=0.2)
-    ax[0].set_title("Grau: Einschwingzeit (wird verworfen)")
+        if a.settle > 0:
+            a_.axvspan(0, a.settle, color="grey", alpha=0.2)
+    ax[0].set_title("Grau: Einschwingzeit (wird verworfen)" if a.settle > 0 else "Wärmefluss und Hauttemperatur")
     fig.tight_layout()
     fig.savefig(f"abbildungen/{name}_verlauf.png", dpi=150)
 

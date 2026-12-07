@@ -6,10 +6,6 @@ import SwiftUI
 let ratingSlots = [0, 5, 10, 15, 20, 25, 30]
 /// Messdauer nach Zeitpunkt 0 in Minuten
 let measureMinutes = 30
-/// Die ersten Minuten nach dem Anlegen des Sensors werden bei der Auswertung verworfen
-let settleMinutes = 5
-/// Der Sensor wird ca. so viele Minuten vor dem Versuch angelegt
-let sensorLeadMinutes = 15
 /// Mindestanzahl Durchläufe pro Bedingung
 let targetRuns = 3
 /// Luftfeuchtigkeit ist Pflichtfeld. Auf false setzen, dann wird sie nur empfohlen und blockiert nichts.
@@ -137,24 +133,24 @@ enum Condition: String, Codable, CaseIterable, Identifiable {
 
     var target: String {
         switch self {
-        case .kalt: return "ca. 10–12 °C"
-        case .angenehm: return "ca. 21–22 °C"
+        case .kalt: return "ca. 2 °C"
+        case .angenehm: return "ca. 20–21 °C"
         case .warm: return "ca. 30 °C"
         }
     }
 
     var minTemp: Double {
         switch self {
-        case .kalt: return 10
-        case .angenehm: return 21
+        case .kalt: return 1
+        case .angenehm: return 20
         case .warm: return 30
         }
     }
 
     var maxTemp: Double {
         switch self {
-        case .kalt: return 12
-        case .angenehm: return 22
+        case .kalt: return 3
+        case .angenehm: return 21
         case .warm: return 30
         }
     }
@@ -170,7 +166,7 @@ enum Condition: String, Codable, CaseIterable, Identifiable {
 }
 
 enum Phase {
-    case setup, sensor, rest, afterRest, sport, ready, recovery, done, aborted
+    case setup, rest, afterRest, sport, ready, recovery, done, aborted
 }
 
 // MARK: - Datenmodell
@@ -249,12 +245,11 @@ struct Run: Codable, Identifiable, Equatable {
         if sportEnd != nil { return .ready }
         if restStart != nil && restEnd == nil { return .rest }
         if restEnd != nil { return .afterRest }
-        if sensorOn != nil { return .sensor }
         return .setup
     }
 
     var isActive: Bool {
-        [Phase.sensor, .rest, .afterRest, .sport, .ready, .recovery].contains(phase)
+        [Phase.setup, .rest, .afterRest, .sport, .ready, .recovery].contains(phase)
     }
 
     var status: String {
@@ -435,8 +430,10 @@ func warnings(for r: Run) -> [Warning] {
     var out: [Warning] = []
     for (value, name) in [(r.roomTempStart, "Start"), (r.roomTempEnd, "Ende")] {
         guard let t = parseNumber(value) else { continue }
-        if t < 8 || t > 30 {
-            out.append(Warning(text: "Raumtemperatur \(name) \(value) °C: Sicherheitsgrenze (8–30 °C) überschritten! Versuch so nicht durchführen.", danger: true))
+        if t < 0 || t > 30 {
+            out.append(Warning(text: "Raumtemperatur \(name) \(value) °C: Sicherheitsgrenze (0–30 °C) überschritten! Versuch so nicht durchführen.", danger: true))
+        } else if t < 8 {
+            out.append(Warning(text: "Raumtemperatur \(name) \(value) °C ist sehr kalt: nur mit Absprache der Eltern oder des Betreuers. Danach trockene, warme Kleidung bereithalten. Bei Frösteln oder Schwindel sofort abbrechen.", danger: false))
         } else if t < r.condition.minTemp - 1 || t > r.condition.maxTemp + 1 {
             out.append(Warning(text: "Raumtemperatur \(name) \(value) °C liegt außerhalb des Zielbereichs \(r.condition.target). Trotzdem den tatsächlichen Wert notieren.", danger: false))
         }
@@ -473,7 +470,6 @@ extension Run {
     var phaseTitle: String {
         switch phase {
         case .setup: return "Vorbereitung"
-        case .sensor: return "Sensor angelegt"
         case .rest: return "Ruhemessung läuft"
         case .afterRest: return "Bereit für den Sport"
         case .sport: return "Sport läuft"
@@ -487,7 +483,7 @@ extension Run {
     /// Schritt in der Anzeige: 0 Sensor, 1 Ruhe, 2 Sport, 3 Messung, 4 Fertig (5 = alles erledigt)
     var stepIndex: Int {
         switch phase {
-        case .setup, .sensor: return 0
+        case .setup: return 0
         case .rest: return 1
         case .afterRest, .sport: return 2
         case .ready, .recovery: return 3

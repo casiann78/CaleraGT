@@ -91,11 +91,11 @@ struct ChecklistRow: View {
 
 // MARK: - Ablauf
 
-/// Sensor → Ruhe → Sport → Messung → Fertig
+/// Vorbereitung → Ruhe → Sport → Messung → Fertig
 struct StepIndicator: View {
     let current: Int
     let color: Color
-    private static let steps = ["Sensor", "Ruhe", "Sport", "Messung", "Fertig"]
+    private static let steps = ["Start", "Ruhe", "Sport", "Messung", "Fertig"]
 
     var body: some View {
         HStack(spacing: 0) {

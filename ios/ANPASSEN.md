@@ -14,7 +14,6 @@ Wichtig: Nach einer Änderung an Skalen, Zeitpunkten oder Spalten auch `app/inde
 | Was | Datei | Stelle |
 |---|---|---|
 | Messdauer, Bewertungszeitpunkte (0, 5 … 30) | `Model.swift` | oben: `ratingSlots`, `measureMinutes` |
-| Einschwingzeit (5 Min.), Sensor-Vorlauf (15 Min.) | `Model.swift` | oben: `settleMinutes`, `sensorLeadMinutes` |
 | Ziel-Durchläufe pro Bedingung | `Model.swift` | oben: `targetRuns` |
 | Sensorposition (Vorgabe) | `Model.swift` | oben: `defaultSensorPosition` |
 | Fragen und Stufen der Skalen | `Model.swift` | `sensationScale`, `comfortScale`, `sensationQuestion`, `comfortQuestion` |

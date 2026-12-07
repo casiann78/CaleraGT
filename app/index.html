@@ -9,7 +9,7 @@
   Messprotokoll-App für das Jugend-forscht-Projekt „Wärmefluss und Wärmeempfinden“.
   - Pflichtfelder pro Durchlauf erfassen (Datum, Uhrzeit, Durchlauf-Nr., Sensorposition, Kleidung,
     Raumtemperatur Start/Ende, Luftfeuchtigkeit)
-  - Sensor anlegen, Ruhe- und Sportphase mit Uhrzeit festhalten
+  - Ruhe- und Sportphase mit Uhrzeit festhalten (der Sensor wird schon getragen)
   - Nach Bestätigung von Zeitpunkt 0: Erinnerung (Ton, Vibration) bei 0, 5, 10, 15, 20, 25 und 30 Min.
   - Gefühl nach ISO 10551:2019 getrennt erfassen: Thermal Sensation (−4 … +4) und Thermal Comfort (5 Stufen)
   - Export als CSV für die Auswertung in analyse/ und als JSON-Sicherung
@@ -165,15 +165,13 @@ const DB_COLLECTION = 'runs_v2';
 const DATA_VERSION = 2;                         // Version der Sicherungsdatei (JSON)
 const SLOTS = [0, 5, 10, 15, 20, 25, 30];       // Bewertungszeitpunkte in Minuten nach Zeitpunkt 0
 const MEASURE_MIN = 30;                         // Messdauer nach Zeitpunkt 0
-const SETTLE_MIN = 5;                           // erste Minuten nach dem Anlegen: werden bei der Auswertung verworfen
-const SENSOR_LEAD_MIN = 15;                     // Sensor ca. so viele Minuten vor dem Versuch anlegen
 const TARGET_RUNS = 3;                          // mindestens 3 Durchläufe pro Bedingung
 // Luftfeuchtigkeit ist Pflichtfeld. Auf false setzen, dann wird sie nur empfohlen und blockiert nichts.
 const HUMIDITY_REQUIRED = true;
 const DEFAULT_SENSOR_POSITION = 'links, etwas seitlich unterhalb der Brust';
 const CONDITIONS = {
-  kalt:     { label: 'Kalt',     target: 'ca. 10–12 °C', min: 10, max: 12 },
-  angenehm: { label: 'Angenehm', target: 'ca. 21–22 °C', min: 21, max: 22 },
+  kalt:     { label: 'Kalt',     target: 'ca. 2 °C',     min: 1,  max: 3 },
+  angenehm: { label: 'Angenehm', target: 'ca. 20–21 °C', min: 20, max: 21 },
   warm:     { label: 'Warm',     target: 'ca. 30 °C',    min: 30, max: 30 },
 };
 // Gefühlsskalen nach ISO 10551:2019, bereitgestellt von greenTEG
@@ -348,7 +346,6 @@ function phase(r) {
   if (r.sportEnd) return 'ready';
   if (r.restStart && !r.restEnd) return 'rest';
   if (r.restEnd) return 'afterRest';
-  if (r.sensorOn) return 'sensor';
   return 'setup';
 }
 function recoveryRun() { return state.runs.find((r) => phase(r) === 'recovery'); }
@@ -441,18 +438,6 @@ function updateLive() {
       nextEl.textContent = rem > 0 ? `Nächste Bewertung (Min. ${next}) in ${fmtDur(rem)}` : `Bewertung Min. ${next} ist jetzt fällig!`;
     }
   }
-  const sv = view.name === 'run' ? getRun(view.id) : null;
-  const sensorEl = $('#sensor-live');
-  if (sensorEl && sv && sv.sensorOn) {
-    const el = Date.now() - sv.sensorOn;
-    const settle = el < SETTLE_MIN * 60000
-      ? `Einschwingzeit: noch ${fmtDur(SETTLE_MIN * 60000 - el)}. Diese ersten ${SETTLE_MIN} Min. werden bei der Auswertung verworfen.`
-      : `Einschwingzeit vorbei. Die ersten ${SETTLE_MIN} Min. werden bei der Auswertung verworfen.`;
-    const lead = el < SENSOR_LEAD_MIN * 60000
-      ? `Versuch ca. ${SENSOR_LEAD_MIN} Min. nach dem Anlegen beginnen: noch ${fmtDur(SENSOR_LEAD_MIN * 60000 - el)}.`
-      : `Der Sensor ist seit ${SENSOR_LEAD_MIN} Min. angelegt, der Versuch kann beginnen.`;
-    sensorEl.innerHTML = esc(settle) + '<br>' + esc(lead);
-  }
   const od = $('#overdue');
   if (od && ratingTarget && ratingTarget.slot !== 'rest') {
     const rr = getRun(ratingTarget.runId);
@@ -481,12 +466,12 @@ function statusBadge(r) {
   const p = phase(r);
   if (p === 'done') return '<span class="badge ok">fertig</span>';
   if (p === 'aborted') return '<span class="badge bad">abgebrochen</span>';
-  if (p === 'setup') return '<span class="badge">angelegt</span>';
+  if (p === 'setup') return '<span class="badge">Vorbereitung</span>';
   return '<span class="badge run">läuft</span>';
 }
 
 function renderHome() {
-  const active = state.runs.filter((r) => !['done', 'aborted', 'setup'].includes(phase(r)));
+  const active = state.runs.filter((r) => !['done', 'aborted'].includes(phase(r)));
   let html = `
     <h1>Messprotokoll Wärmefluss</h1>
     <p class="muted">Jugend forscht 2027 · CORE Sensor · Gefühl nach dem Sport vs. Wärmefluss</p>
@@ -533,7 +518,7 @@ function renderHome() {
       <button data-act="import">Sicherung laden</button>
     </div></section>
     <section class="card"><h2>Sicherheit</h2>
-    <p>Versuche nur mit Absprache der Eltern oder des Betreuers. Raumtemperatur nicht unter 8 °C und nicht über 30 °C.
+    <p>Versuche nur mit Absprache der Eltern oder des Betreuers. Raumtemperatur nicht über 30 °C. Unter 8 °C nur mit Absprache der Eltern oder des Betreuers.
     Keine Sauna, heiße Dusche oder kaltes Wasser direkt nach dem Sport. <b>Bei Schwindel oder Frösteln sofort abbrechen.</b></p></section>
     <p class="src">${SOURCE_TEXT}</p>`;
   return html;
@@ -550,7 +535,8 @@ function warnings(r) {
   for (const [key, name] of [['roomTempStart', 'Start'], ['roomTempEnd', 'Ende']]) {
     const t = num(r[key]);
     if (t === null) continue;
-    if (t < 8 || t > 30) out.push(`<div class="msg danger">Raumtemperatur ${name} ${t} °C: Sicherheitsgrenze (8–30 °C) überschritten! Versuch so nicht durchführen.</div>`);
+    if (t < 0 || t > 30) out.push(`<div class="msg danger">Raumtemperatur ${name} ${t} °C: Sicherheitsgrenze (0–30 °C) überschritten! Versuch so nicht durchführen.</div>`);
+    else if (t < 8) out.push(`<div class="msg warn">Raumtemperatur ${name} ${t} °C ist sehr kalt: nur mit Absprache der Eltern oder des Betreuers. Danach trockene, warme Kleidung bereithalten. Bei Frösteln oder Schwindel sofort abbrechen.</div>`);
     else if (t < c.min - 1 || t > c.max + 1) out.push(`<div class="msg warn">Raumtemperatur ${name} ${t} °C liegt außerhalb des Zielbereichs ${c.target}. Trotzdem den tatsächlichen Wert notieren.</div>`);
   }
   const h = num(r.humidity);
@@ -588,12 +574,11 @@ function gateHint(r, list) {
 function instruction(r) {
   const p = phase(r);
   const pos = r.sensorPosition || DEFAULT_SENSOR_POSITION;
-  if (p === 'setup') return ['Jetzt: Sensor anlegen', `Leg den Sensor an (${pos}) und starte das Logging im CORE Research Tool. Tippe danach auf „Sensor angelegt“. Die Angaben zum Versuch kannst du währenddessen eintragen.`];
-  if (p === 'sensor') {
+  if (p === 'setup') {
     const m = missingFields(r, REQUIRED_START);
     return m.length
-      ? ['Es fehlt noch: ' + m.join(', '), 'Trag das ein, dann kannst du die Ruhemessung starten. Tippe auf den Eintrag in der Liste.']
-      : ['Alles bereit: Ruhemessung starten', 'Setz dich ruhig hin. Tippe auf „Ruhemessung starten“.'];
+      ? ['Es fehlt noch: ' + m.join(', '), 'Der Sensor ist schon angelegt und zeichnet auf. Trag die fehlenden Angaben ein, dann kannst du die Ruhemessung starten. Tippe auf den Eintrag in der Liste.']
+      : ['Alles bereit: Ruhemessung starten', 'Der Sensor ist schon angelegt. Setz dich ruhig hin und tippe auf „Ruhemessung starten“.'];
   }
   if (p === 'rest') return ['Jetzt: ruhig sitzen', 'Das ist die Ruhemessung: Sitz 10–15 Minuten ruhig mit dem Sensor. So wird dein Ausgangswert vor dem Sport aufgezeichnet. Bewerte am Ende kurz dein Gefühl.'];
   if (p === 'afterRest') return ['Jetzt: Sport machen', 'Mach deinen Sport (z. B. 30 Minuten, immer gleiche Intensität). Tippe auf „Sport starten“.'];
@@ -637,14 +622,7 @@ function renderPhase(r) {
   const p = phase(r);
   let body = '';
   if (p === 'setup') {
-    body = `<p>1. Sensor anlegen: ${esc(r.sensorPosition || DEFAULT_SENSOR_POSITION)}, ca. ${SENSOR_LEAD_MIN} Min. vor dem Versuch.</p>
-      <p class="muted">Die ersten ca. ${SETTLE_MIN} Min. nach dem Anlegen werden bei der Auswertung verworfen. Logging Mode im CORE Research Tool starten.</p>
-      <p>2. Kopfdaten unten ausfüllen (Pflichtfelder mit *).</p>
-      <button class="primary big" data-act="sensorOn">Sensor angelegt</button>`;
-  } else if (p === 'sensor') {
-    body = `<p class="muted">Sensor angelegt um ${fmtTime(r.sensorOn)}</p>
-      <div class="clock" data-since="${r.sensorOn}">00:00</div>
-      <p id="sensor-live" class="muted"></p>
+    body = `<p class="muted">Der Sensor ist schon angelegt (${esc(r.sensorPosition || DEFAULT_SENSOR_POSITION)}) und zeichnet im Logging Mode auf.</p>
       <p><b>Pflichtfelder vor der Ruhemessung</b></p>
       <div id="req-box">${requiredHtml(r, REQUIRED_START)}</div>
       <p id="gate-hint" class="hint">${esc(gateHint(r, REQUIRED_START))}</p>
@@ -697,7 +675,7 @@ function renderPhase(r) {
     body = `<div class="msg danger">Abgebrochen um ${fmtTime(r.abortedAt)}${r.abortReason ? ': ' + esc(r.abortReason) : ''}</div>
       <p class="muted">Der Durchlauf bleibt gespeichert und wird beim Export als „aborted“ markiert.</p>`;
   }
-  const canAbort = ['sensor', 'rest', 'afterRest', 'sport', 'ready', 'recovery'].includes(p);
+  const canAbort = ['rest', 'afterRest', 'sport', 'ready', 'recovery'].includes(p);
   return `<section class="card b-${r.condition}"><h2>Ablauf</h2>${body}
     ${p === 'recovery' || p === 'sport' ? '<div class="msg warn">Bei Schwindel oder Frösteln sofort abbrechen.</div>' : ''}
     ${canAbort ? '<button class="danger" style="margin-top:6px" data-act="abort">Versuch abbrechen</button>' : ''}</section>`;
@@ -843,14 +821,14 @@ function sortedRuns() {
 function exportRuns() {
   const header = ['condition', 'run_no', 'date', 'time', 'room_temp_start_c', 'room_temp_end_c', 'humidity_pct',
     'sensor_position', 'clothing', 'training', 'location', 'sensor_file',
-    'sensor_on', 'rest_start', 'rest_end', 'sport_start', 'sport_end', 't0',
+    'rest_start', 'rest_end', 'sport_start', 'sport_end', 't0',
     'sensation_rest', ...SLOTS.map((s) => 'sensation_' + s),
     'comfort_rest', ...SLOTS.map((s) => 'comfort_' + s),
     'status', 'abort_reason', 'outlier', 'outlier_reason', 'notes'];
   const rows = sortedRuns().map((r) => [r.condition, r.runNo, r.date, r.time,
     numOrText(r.roomTempStart), numOrText(r.roomTempEnd), numOrText(r.humidity),
     r.sensorPosition, r.clothing, r.training, r.location, r.sensorFile,
-    fmtDateTime(r.sensorOn), fmtDateTime(r.restStart), fmtDateTime(r.restEnd),
+    fmtDateTime(r.restStart), fmtDateTime(r.restEnd),
     fmtDateTime(r.sportStart), fmtDateTime(r.sportEnd), fmtDateTime(r.t0),
     r.ratings.rest?.sensation, ...SLOTS.map((s) => r.ratings[s]?.sensation),
     r.ratings.rest?.comfort, ...SLOTS.map((s) => r.ratings[s]?.comfort),
@@ -1158,7 +1136,7 @@ function newRun(cond) {
     sensorPosition: last && last.sensorPosition ? last.sensorPosition : DEFAULT_SENSOR_POSITION,
     clothing: last ? last.clothing : '', training: last ? last.training : '',
     location: '', sensorFile: '', notes: '', outlier: false, outlierReason: '',
-    sensorOn: null, restStart: null, restEnd: null, sportStart: null, sportEnd: null, t0: null,
+    restStart: null, restEnd: null, sportStart: null, sportEnd: null, t0: null,
     ratings: {}, finished: false, aborted: false, abortReason: '', abortedAt: null, createdAt: Date.now(),
   };
   state.runs.push(r); persist(r);
@@ -1169,9 +1147,6 @@ const actions = {
   home() { view = { name: 'home' }; render(); window.scrollTo(0, 0); },
   open(b) { view = { name: 'run', id: b.dataset.id }; render(); window.scrollTo(0, 0); },
   new(b) { newRun(b.dataset.cond); },
-  sensorOn() {
-    const r = getRun(view.id); r.sensorOn = Date.now(); persist(r); render();
-  },
   gotoField(b) {
     const el = document.getElementById('f-' + b.dataset.key);
     if (!el) return;

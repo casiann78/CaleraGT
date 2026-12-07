@@ -108,12 +108,6 @@ final class Store: ObservableObject {
         path = [id]
     }
 
-    /// Sensor wurde angelegt: ab jetzt laufen die ersten ca. 5 Min., die bei der Auswertung verworfen werden
-    func startSensor(_ id: String) {
-        Haptics.step()
-        update(id) { $0.sensorOn = Date().ms }
-    }
-
     func startRest(_ id: String) {
         Haptics.step()
         update(id) { $0.restStart = Date().ms }
@@ -320,7 +314,7 @@ final class Store: ObservableObject {
     func runsCSV() -> String {
         var header: [String] = ["condition", "run_no", "date", "time", "room_temp_start_c", "room_temp_end_c", "humidity_pct"]
         header += ["sensor_position", "clothing", "training", "location", "sensor_file"]
-        header += ["sensor_on", "rest_start", "rest_end", "sport_start", "sport_end", "t0"]
+        header += ["rest_start", "rest_end", "sport_start", "sport_end", "t0"]
         header += ["sensation_rest"] + ratingSlots.map { "sensation_\($0)" }
         header += ["comfort_rest"] + ratingSlots.map { "comfort_\($0)" }
         header += ["status", "abort_reason", "outlier", "outlier_reason", "notes"]
@@ -328,7 +322,7 @@ final class Store: ObservableObject {
             var row: [String] = [r.condition.rawValue, r.runNo, r.date, r.time]
             row += [numberText(r.roomTempStart), numberText(r.roomTempEnd), numberText(r.humidity)]
             row += [r.sensorPosition, r.clothing, r.training, r.location, r.sensorFile]
-            row += [dateTimeString(r.sensorOn), dateTimeString(r.restStart), dateTimeString(r.restEnd)]
+            row += [dateTimeString(r.restStart), dateTimeString(r.restEnd)]
             row += [dateTimeString(r.sportStart), dateTimeString(r.sportEnd), dateTimeString(r.t0)]
             row.append(optInt(r.ratings["rest"]?.sensation))
             row += ratingSlots.map { optInt(r.ratings[String($0)]?.sensation) }

@@ -296,7 +296,7 @@ struct StatusBadge: View {
         case .aborted:
             badge("abgebrochen", Theme.coral)
         case .setup:
-            badge("angelegt", Color.gray)
+            badge("Vorbereitung", Color.gray)
         default:
             badge("läuft", Theme.blue)
         }
@@ -368,7 +368,7 @@ struct SettingsView: View {
 
                 Section("Sicherheit") {
                     Label("Nur mit Absprache der Eltern oder des Betreuers.", systemImage: "person.2")
-                    Label("Raumtemperatur nicht unter 8 °C und nicht über 30 °C.", systemImage: "thermometer")
+                    Label("Raumtemperatur nicht über 30 °C. Unter 8 °C nur mit Absprache der Eltern oder des Betreuers.", systemImage: "thermometer")
                     Label("Keine Sauna, heiße Dusche oder kaltes Wasser direkt nach dem Sport.", systemImage: "drop")
                     Label("Bei Schwindel oder Frösteln sofort abbrechen.", systemImage: "exclamationmark.triangle")
                 }
