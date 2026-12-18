@@ -8,7 +8,7 @@ Messgerät: **CORE Sensor** von greenTEG. Die Gefühlsskalen folgen **ISO 10551:
 
 - **Pflichtfelder** pro Durchlauf (mit * markiert): Bedingung, Durchlauf-Nr., Datum, Uhrzeit, Sensorposition (vorbelegt mit „links, etwas seitlich unterhalb der Brust“), Kleidung (immer gleich, wird vom letzten Durchlauf übernommen), Raumtemperatur Start und Ende, Luftfeuchtigkeit. Die Ruhemessung lässt sich erst starten, wenn alles außer der Raumtemperatur am Ende ausgefüllt ist, und der Durchlauf lässt sich erst abschließen, wenn auch diese eingetragen ist. Optional: Training, Ort, Name der Sensor-CSV, Notizen.
 - **Klare Anweisung:** Oben im Durchlauf steht groß, was du jetzt tun sollst. Fehlen Pflichtangaben, steht dort genau, welche. Ein Tipp auf den Eintrag springt zum Feld. Der Knopf bleibt gesperrt und nennt den Grund.
-- **Ablauf mit Uhrzeiten**: **Sensor anlegen** (ca. 15 Min. vor dem Versuch, die ersten ca. 5 Min. werden bei der Auswertung verworfen) → Ruhemessung → Sport → **Zeitpunkt 0 bestätigen** → 30 Min. Messung.
+- **Ablauf mit Uhrzeiten**: Ruhemessung → Sport → **Zeitpunkt 0 bestätigen** → 30 Min. Messung.
 - **Gefühl getrennt erfassen**, bei Ruhe, 0, 5, 10, 15, 20, 25 und 30 Min., jeweils in zwei Schritten:
   1. **Thermal Sensation** („Ich fühle mich …“): +4 sehr heiß, +3 heiß, +2 warm, +1 leicht warm, 0 neutral, −1 leicht kühl, −2 kühl, −3 kalt, −4 sehr kalt
   2. **Thermal Comfort** („Ich finde es …“): angenehm, leicht unangenehm, unangenehm, sehr unangenehm, extrem unangenehm (in den Daten 0 bis 4)
@@ -17,7 +17,7 @@ Messgerät: **CORE Sensor** von greenTEG. Die Gefühlsskalen folgen **ISO 10551:
 - **Abbrechen** (z. B. bei Schwindel) und **Ausreißer markieren** mit Begründung. Nichts wird stillschweigend gelöscht.
 - **Fortschritt**: wie viele Durchläufe pro Bedingung fertig sind (Ziel: 3)
 - **Export**:
-  - `protokoll_durchlaeufe_<datum>.csv`: eine Zeile pro Durchlauf (inkl. `sensor_on`, Sensation und Comfort je Zeitpunkt)
+  - `protokoll_durchlaeufe_<datum>.csv`: eine Zeile pro Durchlauf (Sensation und Comfort je Zeitpunkt)
   - `protokoll_gefuehlswerte_<datum>.csv`: eine Zeile pro Bewertung mit `sensation` und `comfort` (gut für Korrelationen)
   - `protokoll_sicherung_<datum>.json`: komplette Sicherung, lässt sich wieder laden
   - `gefuehlswerte_diagramme_<datum>.xlsx`: Excel-Datei mit Tabellen und echten, bearbeitbaren Diagrammen für Sensation und Comfort (für Excel und Numbers), sobald mindestens ein Durchlauf abgeschlossen ist

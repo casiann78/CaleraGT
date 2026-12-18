@@ -12,8 +12,8 @@ Gemessen wird nach dem Sport in drei Umgebungen:
 
 | Bedingung | Ziel-Temperatur |
 |---|---|
-| Kalt | ca. 10–12 °C |
-| Angenehm | ca. 21–22 °C |
+| Kalt | ca. 2 °C (draußen) |
+| Angenehm | ca. 20–21 °C |
 | Warm | ca. 30 °C (selbst erzeugt) |
 
 Immer die **tatsächlich gemessene** Temperatur eintragen. Pro Umgebung mindestens 3 Durchläufe, also mindestens 9 Messungen.
@@ -30,7 +30,7 @@ Immer die **tatsächlich gemessene** Temperatur eintragen. Pro Umgebung mindeste
 
 ## Ablauf eines Versuchs
 
-1. **Sensor anlegen**, ca. 15 Min. vor dem Versuch. Die ersten ca. 5 Min. nach dem Anlegen werden bei der Auswertung **verworfen**, weil das Signal erst stabil werden muss.
+1. **Der Sensor wird schon getragen** (Gurt/Pad, auch beim Sport) und zeichnet im Logging Mode durchgehend auf. Es gibt keinen eigenen Schritt „Sensor anlegen“ und keine Einschwingzeit, die verworfen wird.
 2. Ruhemessung vor dem Sport (10–15 Min.)
 3. Sport (z. B. 30 Min., immer gleiche Intensität)
 4. Sofort danach in den Messbereich, das ist **Zeitpunkt 0**
@@ -76,7 +76,7 @@ Optional: Training (Art, Dauer, Intensität), Ort bzw. wie die Temperatur erzeug
 
 ## Warme Umgebung im Herbst/Winter
 
-Warm wird selbst erzeugt: kleines Bad oder Zimmer mit Heizkörper/Heizlüfter (ca. 30 °C) oder geparktes Auto im Freien mit Heizung. Immer die **tatsächlich gemessene** Temperatur notieren. Wichtig ist, dass die drei Stufen deutlich verschieden sind (z. B. 11 °C, 21 °C, 30 °C). Keine Sauna, heiße Dusche oder Dampf. Warm liegt mit ca. 30 °C genau an der Sicherheitsgrenze: nie darüber gehen.
+Warm wird selbst erzeugt: kleines Bad oder Zimmer mit Heizkörper/Heizlüfter (ca. 30 °C) oder geparktes Auto im Freien mit Heizung. Immer die **tatsächlich gemessene** Temperatur notieren. Wichtig ist, dass die drei Stufen deutlich verschieden sind (z. B. 2 °C, 20 °C, 30 °C). Keine Sauna, heiße Dusche oder Dampf. Warm liegt mit ca. 30 °C genau an der Sicherheitsgrenze: nie darüber gehen.
 
 ## Repository-Struktur
 
@@ -101,7 +101,7 @@ Die Sensor-CSV enthält Rohwerte. Diese müssen umgerechnet werden:
 - **Hauttemperatur [°C]** = `(temp_a0 - Tni_off) / 1000`
   (`Tni_off` steht im Header)
 - **Kerntemperatur [°C]** (geschätzt) = `cbt / 1000`, da `cbt` in Milligrad Celsius angegeben ist
-- Die ersten ca. 5 Min. nach dem Anlegen des Sensors verwerfen (Einschwingzeit). Den Zeitpunkt des Anlegens speichert die App als `sensor_on`.
+- Der Sensor wird vor dem Versuch angelegt und läuft durch. Eine feste Einschwingzeit wird nicht mehr verworfen (Skript: `--settle <Min.>`, Standard 0). Wurde der Sensor doch erst kurz vorher angelegt, im Zweifel mehr Minuten verwerfen und das notieren.
 - **Noch zu klären, sobald die erste CORE-CSV vorliegt:** Abtastrate, Format des Zeitstempels, genaue Header-Felder (`S0`, `Tni_off`) und ob die Uhr des Sensors mit der des Handys übereinstimmt. Bis dahin keine Annahmen aus der alten CALERA-Datei übernehmen.
 
 Rohdaten niemals überschreiben, alle Ergebnisse in `data/processed/` oder `abbildungen/` ablegen.
@@ -120,7 +120,6 @@ Rohdaten niemals überschreiben, alle Ergebnisse in `data/processed/` oder `abbi
 ## Typische Aufgaben
 
 - CORE-CSV einlesen, Wärmefluss, Hauttemperatur und Kerntemperatur berechnen
-- Die ersten ca. 5 Min. nach dem Anlegen verwerfen
 - Zeitpunkt 0 markieren und die Messphase (0–30 Min.) ausschneiden
 - Kurven der drei Bedingungen vergleichen
 - **Thermal Sensation und Thermal Comfort getrennt** mit dem Wärmefluss korrelieren, auch mit der Änderung des Wärmeflusses
@@ -146,4 +145,4 @@ python analyse/vergleich.py                         # Gefühl mit Wärmefluss ko
 
 ## Sicherheit
 
-Versuche nur mit Absprache der Eltern oder des Betreuers. Raumtemperaturen nicht unter 8 °C und nicht über 30 °C. Keine Sauna oder kaltes Wasser direkt nach dem Sport. Bei Schwindel oder Frösteln sofort abbrechen.
+Versuche nur mit Absprache der Eltern oder des Betreuers. Raumtemperatur nicht über 30 °C. Kalt mit ca. 2 °C liegt unter der früheren Grenze von 8 °C und nur mit ausdrücklicher Absprache der Eltern oder des Betreuers: danach trockene, warme Kleidung bereithalten, bei Frösteln oder Schwindel sofort abbrechen. Die App warnt unter 8 °C und sperrt unter 0 °C. Keine Sauna oder kaltes Wasser direkt nach dem Sport. Bei Schwindel oder Frösteln sofort abbrechen.

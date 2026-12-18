@@ -14,7 +14,6 @@ Wichtig: Nach einer Änderung an Skalen, Zeitpunkten oder Spalten auch `app/inde
 | Was | Datei | Stelle |
 |---|---|---|
 | Messdauer, Bewertungszeitpunkte (0, 5 … 30) | `Model.swift` | oben: `ratingSlots`, `measureMinutes` |
-| Einschwingzeit (5 Min.), Sensor-Vorlauf (15 Min.) | `Model.swift` | oben: `settleMinutes`, `sensorLeadMinutes` |
 | Ziel-Durchläufe pro Bedingung | `Model.swift` | oben: `targetRuns` |
 | Sensorposition (Vorgabe) | `Model.swift` | oben: `defaultSensorPosition` |
 | Fragen und Stufen der Skalen | `Model.swift` | `sensationScale`, `comfortScale`, `sensationQuestion`, `comfortQuestion` |
@@ -24,7 +23,10 @@ Wichtig: Nach einer Änderung an Skalen, Zeitpunkten oder Spalten auch `app/inde
 | Luftfeuchtigkeit nur empfehlen statt verlangen | `Model.swift` | oben: `humidityRequired` auf `false` setzen (in der Web-App `HUMIDITY_REQUIRED` in `app/index.html`) |
 | Große Anweisung „Jetzt: …“ im Ablauf | `RunView.swift` | `instruction(for:)` |
 | Eingabe der Angaben Schritt für Schritt | `FieldWizardView.swift` | ganze Datei |
-| Farben, Knöpfe, Karten, Überschriften | `Theme.swift`, `Components.swift` | `PillButtonStyle`, `BigHeading`, `CardBackground` |
+| Farben, Knöpfe, Karten, Überschriften | `Theme.swift`, `Components.swift` | `Theme.blue`, `Theme.mint`, `Theme.coral`, `PillButtonStyle`, `BigHeading`, `CardBackground` |
+| Farben der Bewertungsstufen | `Model.swift` | `sensationColor`, `comfortColor` |
+| Dunkel, Hell oder System | `MessprotokollApp.swift` | `scheme` (Standard: dunkel) |
+| Haptik (welches Gefühl wann) | `Haptics.swift`, `Store.swift`, `Theme.swift` | `Haptics.tap/step/strong/select/success/warning`; die Aufrufe stehen in den Funktionen von `Store.swift` und in den Knopfstilen in `Theme.swift` |
 | Eingabefelder (Kopfdaten) | `RunView.swift` | `detailsForm` |
 | Texte und Knöpfe im Ablauf | `RunView.swift` | `phaseCard`, `primaryAction` |
 | Bewertungs-Bildschirm | `RatingView.swift` | ganze Datei |

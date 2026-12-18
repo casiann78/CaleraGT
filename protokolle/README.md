@@ -17,7 +17,6 @@ Eine Zeile pro Durchlauf.
 | `sensor_position` | Sensorposition, immer links, etwas seitlich unterhalb der Brust (Pflicht) |
 | `clothing` | Kleidung, immer gleich (Pflicht) |
 | `training`, `location`, `sensor_file`, `notes` | optional |
-| `sensor_on` | Zeitpunkt, an dem der Sensor angelegt wurde (die ersten ca. 5 Min. danach werden bei der Auswertung verworfen) |
 | `rest_start`, `rest_end`, `sport_start`, `sport_end`, `t0` | Zeitstempel der Phasen, `t0` ist Zeitpunkt 0 |
 | `sensation_rest`, `sensation_0` … `sensation_30` | Thermal Sensation, −4 bis +4 |
 | `comfort_rest`, `comfort_0` … `comfort_30` | Thermal Comfort, 0 bis 4 |

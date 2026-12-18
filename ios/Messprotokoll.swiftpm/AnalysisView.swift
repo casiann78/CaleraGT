@@ -153,12 +153,13 @@ struct AnalysisView: View {
                         }
                     }
                     .pickerStyle(.segmented)
+                    .onChange(of: kind) { _ in Haptics.select() }
 
                     let points = meanPoints(store.runs, kind: kind)
                     if points.isEmpty {
                         BannerView(icon: "chart.xyaxis.line",
                                    text: "Noch keine abgeschlossenen Durchläufe. Das Diagramm erscheint, sobald der erste Durchlauf fertig ist.",
-                                   color: Color.blue)
+                                   color: Theme.blue)
                     } else {
                         VStack(alignment: .leading, spacing: 12) {
                             Text("\(kind.title) nach dem Sport").font(.headline)
@@ -185,7 +186,7 @@ struct AnalysisView: View {
                         if noXlsx {
                             Text("Noch keine Excel-Datei möglich: Es gibt keinen abgeschlossenen Durchlauf.")
                                 .font(.footnote)
-                                .foregroundStyle(Color.orange)
+                                .foregroundStyle(Theme.amber)
                         }
                         Text("Die Excel-Datei enthält beide Skalen (Sensation und Comfort) mit bearbeitbaren Diagrammen.")
                             .font(.caption)

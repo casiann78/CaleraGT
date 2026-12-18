@@ -6,10 +6,6 @@ import SwiftUI
 let ratingSlots = [0, 5, 10, 15, 20, 25, 30]
 /// Messdauer nach Zeitpunkt 0 in Minuten
 let measureMinutes = 30
-/// Die ersten Minuten nach dem Anlegen des Sensors werden bei der Auswertung verworfen
-let settleMinutes = 5
-/// Der Sensor wird ca. so viele Minuten vor dem Versuch angelegt
-let sensorLeadMinutes = 15
 /// Mindestanzahl Durchläufe pro Bedingung
 let targetRuns = 3
 /// Luftfeuchtigkeit ist Pflichtfeld. Auf false setzen, dann wird sie nur empfohlen und blockiert nichts.
@@ -137,24 +133,24 @@ enum Condition: String, Codable, CaseIterable, Identifiable {
 
     var target: String {
         switch self {
-        case .kalt: return "ca. 10–12 °C"
-        case .angenehm: return "ca. 21–22 °C"
+        case .kalt: return "ca. 2 °C"
+        case .angenehm: return "ca. 20–21 °C"
         case .warm: return "ca. 30 °C"
         }
     }
 
     var minTemp: Double {
         switch self {
-        case .kalt: return 10
-        case .angenehm: return 21
+        case .kalt: return 1
+        case .angenehm: return 20
         case .warm: return 30
         }
     }
 
     var maxTemp: Double {
         switch self {
-        case .kalt: return 12
-        case .angenehm: return 22
+        case .kalt: return 3
+        case .angenehm: return 21
         case .warm: return 30
         }
     }
@@ -162,15 +158,15 @@ enum Condition: String, Codable, CaseIterable, Identifiable {
     /// Gleiche Farben wie in allen Diagrammen: Kalt = blau, Angenehm = grün, Warm = rot
     var color: Color {
         switch self {
-        case .kalt: return Color.blue
-        case .angenehm: return Color.green
-        case .warm: return Color.red
+        case .kalt: return Theme.blue
+        case .angenehm: return Theme.mint
+        case .warm: return Theme.coral
         }
     }
 }
 
 enum Phase {
-    case setup, sensor, rest, afterRest, sport, ready, recovery, done, aborted
+    case setup, rest, afterRest, sport, ready, recovery, done, aborted
 }
 
 // MARK: - Datenmodell
@@ -249,12 +245,11 @@ struct Run: Codable, Identifiable, Equatable {
         if sportEnd != nil { return .ready }
         if restStart != nil && restEnd == nil { return .rest }
         if restEnd != nil { return .afterRest }
-        if sensorOn != nil { return .sensor }
         return .setup
     }
 
     var isActive: Bool {
-        [Phase.sensor, .rest, .afterRest, .sport, .ready, .recovery].contains(phase)
+        [Phase.setup, .rest, .afterRest, .sport, .ready, .recovery].contains(phase)
     }
 
     var status: String {
@@ -435,8 +430,10 @@ func warnings(for r: Run) -> [Warning] {
     var out: [Warning] = []
     for (value, name) in [(r.roomTempStart, "Start"), (r.roomTempEnd, "Ende")] {
         guard let t = parseNumber(value) else { continue }
-        if t < 8 || t > 30 {
-            out.append(Warning(text: "Raumtemperatur \(name) \(value) °C: Sicherheitsgrenze (8–30 °C) überschritten! Versuch so nicht durchführen.", danger: true))
+        if t < 0 || t > 30 {
+            out.append(Warning(text: "Raumtemperatur \(name) \(value) °C: Sicherheitsgrenze (0–30 °C) überschritten! Versuch so nicht durchführen.", danger: true))
+        } else if t < 8 {
+            out.append(Warning(text: "Raumtemperatur \(name) \(value) °C ist sehr kalt: nur mit Absprache der Eltern oder des Betreuers. Danach trockene, warme Kleidung bereithalten. Bei Frösteln oder Schwindel sofort abbrechen.", danger: false))
         } else if t < r.condition.minTemp - 1 || t > r.condition.maxTemp + 1 {
             out.append(Warning(text: "Raumtemperatur \(name) \(value) °C liegt außerhalb des Zielbereichs \(r.condition.target). Trotzdem den tatsächlichen Wert notieren.", danger: false))
         }
@@ -473,7 +470,6 @@ extension Run {
     var phaseTitle: String {
         switch phase {
         case .setup: return "Vorbereitung"
-        case .sensor: return "Sensor angelegt"
         case .rest: return "Ruhemessung läuft"
         case .afterRest: return "Bereit für den Sport"
         case .sport: return "Sport läuft"
@@ -487,7 +483,7 @@ extension Run {
     /// Schritt in der Anzeige: 0 Sensor, 1 Ruhe, 2 Sport, 3 Messung, 4 Fertig (5 = alles erledigt)
     var stepIndex: Int {
         switch phase {
-        case .setup, .sensor: return 0
+        case .setup: return 0
         case .rest: return 1
         case .afterRest, .sport: return 2
         case .ready, .recovery: return 3
@@ -519,19 +515,19 @@ extension Fmt {
     }()
 }
 
-/// Farbe für Thermal Sensation: −4 dunkelblau … 0 grau … +4 rot
+/// Farbe für Thermal Sensation: −4 violett-blau … 0 grau … +4 rot. Auf den Farben steht schwarze Schrift.
 func sensationColor(_ v: Int?) -> Color {
     guard let v = v else { return Color.secondary.opacity(0.25) }
     switch v {
-    case ...(-4): return Color.indigo
-    case -3: return Color.blue
-    case -2: return Color.cyan
-    case -1: return Color.teal
-    case 0: return Color.gray
-    case 1: return Color(red: 0.95, green: 0.70, blue: 0.20)
-    case 2: return Color.orange
-    case 3: return Color(red: 0.93, green: 0.36, blue: 0.2)
-    default: return Color.red
+    case ...(-4): return Color(red: 0.45, green: 0.40, blue: 1.00)
+    case -3: return Theme.blue
+    case -2: return Color(red: 0.10, green: 0.72, blue: 1.00)
+    case -1: return Color(red: 0.35, green: 0.88, blue: 0.90)
+    case 0: return Color(red: 0.56, green: 0.56, blue: 0.60)
+    case 1: return Theme.amber
+    case 2: return Color(red: 1.00, green: 0.60, blue: 0.20)
+    case 3: return Theme.coral
+    default: return Color(red: 1.00, green: 0.20, blue: 0.40)
     }
 }
 
@@ -539,11 +535,11 @@ func sensationColor(_ v: Int?) -> Color {
 func comfortColor(_ v: Int?) -> Color {
     guard let v = v else { return Color.secondary.opacity(0.25) }
     switch v {
-    case ...0: return Color.green
-    case 1: return Color(red: 0.95, green: 0.70, blue: 0.20)
-    case 2: return Color.orange
-    case 3: return Color(red: 0.93, green: 0.36, blue: 0.2)
-    default: return Color.red
+    case ...0: return Theme.mint
+    case 1: return Color(red: 0.70, green: 0.90, blue: 0.30)
+    case 2: return Theme.amber
+    case 3: return Color(red: 1.00, green: 0.55, blue: 0.20)
+    default: return Color(red: 1.00, green: 0.20, blue: 0.40)
     }
 }
 

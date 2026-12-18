@@ -76,6 +76,7 @@ struct RunView: View {
                 }
             }
             .pickerStyle(.segmented)
+            .onChange(of: tab) { _ in Haptics.select() }
             .padding(.horizontal)
             .padding(.vertical, 8)
 
@@ -129,16 +130,13 @@ struct RunView: View {
     private func instruction(for r: Run) -> (title: String, detail: String) {
         switch r.phase {
         case .setup:
-            return ("Jetzt: Sensor anlegen",
-                    "Leg den Sensor an (\(r.sensorPosition.isEmpty ? defaultSensorPosition : r.sensorPosition)) und starte das Logging im CORE Research Tool. Tippe danach unten auf „Sensor angelegt“. Die Angaben zum Versuch kannst du währenddessen eintragen.")
-        case .sensor:
             if r.startComplete {
                 return ("Alles bereit: Ruhemessung starten",
-                        "Setz dich ruhig hin. Tippe unten auf „Ruhemessung starten“.")
+                        "Der Sensor ist schon angelegt. Setz dich ruhig hin und tippe unten auf „Ruhemessung starten“.")
             }
             let missing = r.missingStart.joined(separator: ", ")
             return ("Es fehlt noch: \(missing)",
-                    "Trag das ein, dann kannst du die Ruhemessung starten. Tippe auf „Jetzt eintragen“.")
+                    "Der Sensor ist schon angelegt und zeichnet auf. Trag das ein, dann kannst du die Ruhemessung starten. Tippe auf „Jetzt eintragen“.")
         case .rest:
             return ("Jetzt: ruhig sitzen",
                     "Das ist die Ruhemessung: Sitz 10–15 Minuten ruhig mit dem Sensor. So wird dein Ausgangswert vor dem Sport aufgezeichnet. Bewerte am Ende kurz dein Gefühl.")
@@ -175,7 +173,7 @@ struct RunView: View {
                 if r.phase == .aborted {
                     BannerView(icon: "xmark.octagon.fill",
                                text: "Abgebrochen um \(timeString(r.abortedAt))" + (r.abortReason.isEmpty ? "" : ": " + r.abortReason) + ". Der Durchlauf bleibt gespeichert und wird beim Export als „aborted“ markiert.",
-                               color: Color.red)
+                               color: Theme.coral)
                 } else {
                     instructionHeader(r)
                     StepIndicator(current: r.stepIndex, color: r.condition.color)
@@ -189,7 +187,7 @@ struct RunView: View {
                         ForEach(w, id: \.self) { warning in
                             BannerView(icon: warning.danger ? "exclamationmark.octagon.fill" : "exclamationmark.triangle.fill",
                                        text: warning.text,
-                                       color: warning.danger ? Color.red : Color.orange)
+                                       color: warning.danger ? Theme.coral : Theme.amber)
                         }
                     }
                 }
@@ -209,6 +207,7 @@ struct RunView: View {
                 }
             }
             .padding()
+            .animation(.spring(response: 0.4, dampingFraction: 0.85), value: r.phaseTitle)
         }
         .scrollDismissesKeyboard(.interactively)
         .safeAreaInset(edge: .bottom) {
@@ -221,23 +220,10 @@ struct RunView: View {
         let color = r.condition.color
         switch r.phase {
         case .setup:
-            PhaseCard(icon: "waveform.path.ecg", title: "Sensor anlegen", color: color) {
-                Text("Sensor anlegen: \(r.sensorPosition.isEmpty ? defaultSensorPosition : r.sensorPosition), ca. \(sensorLeadMinutes) Min. vor dem Versuch.")
-                    .font(.subheadline)
-                Text("Die ersten ca. \(settleMinutes) Min. nach dem Anlegen werden bei der Auswertung verworfen. Logging Mode im CORE Research Tool starten.")
+            PhaseCard(icon: "waveform.path.ecg", title: "Vorbereitung", color: color) {
+                Text("Der Sensor ist schon angelegt (\(r.sensorPosition.isEmpty ? defaultSensorPosition : r.sensorPosition)) und zeichnet im Logging Mode auf.")
                     .font(.footnote)
                     .foregroundStyle(.secondary)
-                Button("Angaben eintragen") {
-                    wizardStart = WizardStep.firstIncomplete(r)
-                    showWizard = true
-                }
-                .buttonStyle(OutlinePillStyle())
-            }
-
-        case .sensor:
-            PhaseCard(icon: "waveform.path.ecg", title: "Sensor angelegt", color: color) {
-                BigClock(since: r.sensorOn, caption: "seit \(timeString(r.sensorOn))")
-                SensorHints(since: r.sensorOn)
                 Text("Pflichtfelder vor der Ruhemessung")
                     .font(.subheadline.bold())
                 ForEach(r.startChecklist) { item in
@@ -317,7 +303,7 @@ struct RunView: View {
             }
 
         case .done:
-            PhaseCard(icon: "checkmark.seal.fill", title: "Abgeschlossen", color: Color.green) {
+            PhaseCard(icon: "checkmark.seal.fill", title: "Abgeschlossen", color: Theme.mint) {
                 Text("Zeitpunkt 0: \(dateTimeString(r.t0))")
                     .font(.subheadline)
                 Text(r.sensorFile.isEmpty
@@ -354,11 +340,11 @@ struct RunView: View {
         if store.notificationsDenied {
             BannerView(icon: "bell.slash.fill",
                        text: "Mitteilungen sind ausgeschaltet. Ohne sie kommt keine Erinnerung bei gesperrtem Handy.",
-                       color: Color.red)
+                       color: Theme.coral)
         } else {
             Label("Geplante Erinnerungen: \(store.pendingReminderCount)", systemImage: "bell")
                 .font(.footnote)
-                .foregroundStyle(store.pendingReminderCount > 0 ? Color.secondary : Color.orange)
+                .foregroundStyle(store.pendingReminderCount > 0 ? Color.secondary : Theme.amber)
         }
     }
 
@@ -371,7 +357,7 @@ struct RunView: View {
                 if action.disabled && !action.hint.isEmpty {
                     Text(action.hint)
                         .font(.footnote)
-                        .foregroundStyle(Color.red)
+                        .foregroundStyle(Theme.coral)
                         .multilineTextAlignment(.center)
                 }
                 Button {
@@ -391,10 +377,6 @@ struct RunView: View {
     private func primaryAction(_ r: Run) -> PrimaryAction? {
         switch r.phase {
         case .setup:
-            return PrimaryAction(title: "Sensor angelegt", icon: "waveform.path.ecg") {
-                store.startSensor(runId)
-            }
-        case .sensor:
             return PrimaryAction(title: "Ruhemessung starten", icon: "play.fill", disabled: !r.startComplete,
                                  hint: "Noch nicht möglich. Es fehlt: " + r.missingStart.joined(separator: ", ")) {
                 store.startRest(runId)
@@ -575,39 +557,5 @@ struct RunView: View {
             Text(label).font(.caption).foregroundStyle(.secondary)
             TextField(placeholder, text: text(keyPath), axis: .vertical)
         }
-    }
-}
-
-/// Live-Hinweise nach dem Anlegen des Sensors: Einschwingzeit und Wartezeit bis zum Versuch
-struct SensorHints: View {
-    let since: Double?
-
-    var body: some View {
-        TimelineView(.periodic(from: .now, by: 1)) { context in
-            let elapsed = context.date.ms - (since ?? context.date.ms)
-            VStack(alignment: .leading, spacing: 4) {
-                Text(settleText(elapsed))
-                Text(leadText(elapsed))
-            }
-            .font(.footnote)
-            .foregroundStyle(.secondary)
-            .frame(maxWidth: .infinity, alignment: .leading)
-        }
-    }
-
-    private func settleText(_ elapsed: Double) -> String {
-        let limit = Double(settleMinutes) * 60000
-        if elapsed < limit {
-            return "Einschwingzeit: noch \(durationString(limit - elapsed)). Diese ersten \(settleMinutes) Min. werden bei der Auswertung verworfen."
-        }
-        return "Einschwingzeit vorbei. Die ersten \(settleMinutes) Min. werden bei der Auswertung verworfen."
-    }
-
-    private func leadText(_ elapsed: Double) -> String {
-        let limit = Double(sensorLeadMinutes) * 60000
-        if elapsed < limit {
-            return "Versuch ca. \(sensorLeadMinutes) Min. nach dem Anlegen beginnen: noch \(durationString(limit - elapsed))."
-        }
-        return "Der Sensor ist seit \(sensorLeadMinutes) Min. angelegt, der Versuch kann beginnen."
     }
 }
