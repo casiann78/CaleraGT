@@ -431,6 +431,32 @@ final class Store: ObservableObject {
         }
     }
 
+    /// Nur das Nötige fürs Projekt: pro abgeschlossenem Durchlauf zwei Excel-Dateien (Sensation, Comfort),
+    /// benannt „05.12. Angenehm #3 Sensation.xlsx“. nil, wenn es noch keinen abgeschlossenen Durchlauf gibt.
+    func exportProjectFiles() -> ShareItems? {
+        let done = sortedRuns.filter { $0.finished && !$0.aborted }
+        if done.isEmpty { return nil }
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("projekt_export", isDirectory: true)
+        do {
+            try? FileManager.default.removeItem(at: dir)
+            try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+            var urls: [URL] = []
+            for r in done {
+                for kind in ScaleKind.allCases {
+                    guard let data = buildRunXlsx(run: r, kind: kind) else { continue }
+                    let name = "\(shortDayLabel(r.date)) \(r.condition.label) #\(r.runNo) \(kind.short).xlsx"
+                    let url = dir.appendingPathComponent(name)
+                    try data.write(to: url, options: .atomic)
+                    urls.append(url)
+                }
+            }
+            return urls.isEmpty ? nil : ShareItems(urls: urls)
+        } catch {
+            saveError = "Export fehlgeschlagen: \(error.localizedDescription)"
+            return nil
+        }
+    }
+
     /// Schreibt CSV-Dateien und Sicherung in einen temporären Ordner für das Teilen-Menü
     func exportFiles() -> ShareItems? {
         let day = Fmt.day.string(from: Date())

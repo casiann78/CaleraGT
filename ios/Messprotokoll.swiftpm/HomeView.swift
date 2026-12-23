@@ -322,6 +322,7 @@ struct SettingsView: View {
     @State private var showImporter = false
     @State private var importMessage: String?
     @State private var noXlsx = false
+    @State private var noProjectFiles = false
 
     var body: some View {
         NavigationStack {
@@ -339,6 +340,17 @@ struct SettingsView: View {
                 NotificationSection()
 
                 Section {
+                    Button {
+                        shareItems = store.exportProjectFiles()
+                        noProjectFiles = shareItems == nil
+                    } label: {
+                        Label("Fürs Projekt: Dateien teilen", systemImage: "tablecells")
+                    }
+                    if noProjectFiles {
+                        Text("Noch nichts zu teilen: Es gibt keinen abgeschlossenen Durchlauf.")
+                            .font(.footnote)
+                            .foregroundStyle(Theme.amber)
+                    }
                     Button {
                         shareItems = store.exportXlsxFile()
                         noXlsx = shareItems == nil
@@ -363,7 +375,7 @@ struct SettingsView: View {
                 } header: {
                     Text("Daten")
                 } footer: {
-                    Text("Nach jedem Versuch die CSV-Dateien teilen (z. B. per AirDrop an den Mac) und in protokolle/ im Repository ablegen.")
+                    Text("„Fürs Projekt“ teilt pro abgeschlossenem Durchlauf zwei Excel-Dateien (Sensation und Comfort) mit Tabelle und Diagramm, benannt z. B. „05.12. Angenehm #3 Sensation“. Die anderen Knöpfe sind für Sicherung und Auswertung am Rechner."
                 }
 
                 Section("Sicherheit") {

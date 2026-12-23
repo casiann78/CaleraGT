@@ -462,3 +462,32 @@ func buildXlsx(runs: [Run]) -> Data? {
     guard let sheets = xlSheets(runs: runs) else { return nil }
     return xlZipStore(xlParts(sheets: sheets))
 }
+
+/// Excel-Datei für einen einzelnen Durchlauf und eine Skala: Tabelle (Ruhe, 0 bis 30 Min.) und Liniendiagramm.
+/// Nur diese Dateien braucht man für das Projekt: pro Durchlauf eine für Sensation und eine für Comfort.
+func buildRunXlsx(run: Run, kind: ScaleKind) -> Data? {
+    let sheetName = kind.short
+    let seriesName = "\(run.condition.label) #\(run.runNo)"
+    let values: [Double?] = xlSlots.map { slot -> Double? in
+        if let v = kind.value(of: run.ratings[slot]) { return Double(v) }
+        return nil
+    }
+    var rows: [[XlCell]] = [[XlCell.text("Zeitpunkt"), XlCell.text(seriesName)]]
+    for (si, slot) in xlSlots.enumerated() {
+        rows.append([XlCell.text(xlSlotLabel(slot)), xlCellOpt(values[si])])
+    }
+    rows.append([])
+    rows.append([XlCell.text("Bedingung: \(run.condition.label) (\(run.condition.target)), Durchlauf Nr. \(run.runNo)")])
+    rows.append([XlCell.text("Datum: \(run.date), Uhrzeit: \(run.time)")])
+    rows.append([XlCell.text("Raumtemperatur Start: \(run.roomTempStart) °C, Ende: \(run.roomTempEnd) °C, Luftfeuchtigkeit: \(run.humidity) %")])
+    rows.append([XlCell.text("Kleidung: \(run.clothing)")])
+    rows.append([XlCell.text(xlNote)])
+    rows.append([XlCell.text(sourceText)])
+
+    let cats: [String] = xlSlots.prefix(xlN).map { s in xlSlotLabel(s) }
+    let series = [XlSeries(col: 1, name: seriesName, color: xlColor(run.condition), values: Array(values.prefix(xlN)))]
+    let title = "\(kind.title): \(run.condition.label) #\(run.runNo)"
+    let chart = xlChartXml(title: title, sheetName: sheetName, cats: cats, series: series, kind: kind)
+    let sheet = XlSheet(name: sheetName, rows: rows, charts: [XlChart(xml: chart, row: rows.count + 1)])
+    return xlZipStore(xlParts(sheets: [sheet]))
+}

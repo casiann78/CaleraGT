@@ -382,6 +382,13 @@ enum Fmt {
     static let day = make("yyyy-MM-dd")
 }
 
+/// „2026-12-05“ → „05.12.“ (Datum ohne Jahr, für Dateinamen)
+func shortDayLabel(_ iso: String) -> String {
+    let parts = iso.split(separator: "-")
+    guard parts.count == 3 else { return iso }
+    return "\(parts[2]).\(parts[1])."
+}
+
 func timeString(_ ms: Double?) -> String {
     guard let ms = ms else { return "" }
     return Fmt.time.string(from: Date(ms: ms))
