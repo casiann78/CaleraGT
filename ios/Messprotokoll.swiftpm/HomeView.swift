@@ -375,7 +375,7 @@ struct SettingsView: View {
                 } header: {
                     Text("Daten")
                 } footer: {
-                    Text("„Fürs Projekt“ teilt pro abgeschlossenem Durchlauf zwei Excel-Dateien (Sensation und Comfort) mit Tabelle und Diagramm, benannt z. B. „05.12. Angenehm #3 Sensation“. Die anderen Knöpfe sind für Sicherung und Auswertung am Rechner."
+                    Text("„Fürs Projekt“ teilt pro abgeschlossenem Durchlauf zwei Excel-Dateien (Sensation und Comfort) mit Tabelle und Diagramm, benannt z. B. „05.12. Angenehm #3 Sensation“. Die anderen Knöpfe sind für Sicherung und Auswertung am Rechner.")
                 }
 
                 Section("Sicherheit") {
